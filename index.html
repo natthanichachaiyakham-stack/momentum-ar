@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Momentum AR – โมเมนตัม แรง และการเปลี่ยนโมเมนตัม</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
@@ -212,6 +214,11 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
     box-shadow: 0 2px 6px rgba(0,0,0,0.55); text-shadow: 0 1px 0 #000; -webkit-font-smoothing: antialiased; letter-spacing: 0.01em;
     font-family: Sarabun, sans-serif; will-change: transform; }
   @media (max-width: 379px) { #tools { left: 58px; gap: 4px; } #tools button { font-size: 13px; padding: 6px 8px; } #slowBtn { padding-left: 8px; padding-right: 8px; } }
+  button, a, input, label, .chips button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  button:active, .chips button:active { transform: scale(0.96); filter: brightness(1.15); }
+  #panel .body { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  #lblLayer { contain: strict; } #lblLayer .lbl { contain: layout style; }
+  #ar canvas { touch-action: none; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -434,7 +441,9 @@ function onStage(o) { while (o) { if (!o.visible) return false; if (o.isScene) r
 // เรียกทุกเฟรมหลังวาดภาพ: วางป้าย HTML ให้ตรงตำแหน่งวัตถุบนจอ ขนาดตัวอักษรตามระยะ (อ่านได้เสมออย่างน้อย 12px)
 function updateLabels(camera, renderer) {
   if (!LBLS.length) return;
-  const r = renderer.domElement.getBoundingClientRect();
+  const nowT = performance.now();
+  if (!renderer.__lr || nowT - renderer.__lt > 300) { renderer.__lr = renderer.domElement.getBoundingClientRect(); renderer.__lt = nowT; }
+  const r = renderer.__lr;
   if (!r.width) return;
   camera.updateMatrixWorld();
   _lu.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
@@ -513,12 +522,18 @@ class Graph {
   constructor(canvas, { tMax, pMax, pStep, fmt, maxSeries = 4, pMin = 0, tStep = 1, tFmt = String, yLabel = 'p (kg·m/s)', xLabel = 't (s)' }) {
     Object.assign(this, { c: canvas, tMax, pMax, pMin, pStep, tStep, fmt, tFmt, maxSeries, yLabel, xLabel });
     this.series = [];
+    this._dirty = true;
+    try { new ResizeObserver(() => { this._dirty = true; this.draw(); }).observe(canvas); } catch (e) {}
   }
   add(color, label, fill) { const s = { color, label, fill, pts: [], tag: null }; this.series.push(s); if (this.series.length > this.maxSeries) this.series.shift(); return s; }
   clear() { this.series = []; this.draw(); }
   draw() {
+    // วาดใหม่เฉพาะเมื่อข้อมูลเปลี่ยน (ประหยัดแรงเครื่อง ภาพลื่นขึ้น)
+    const key = [this.pMax, this.pMin, this.tMax, this.pStep, this.tStep, this.series.length].join(',') + '|' + this.series.map((q) => q.pts.length + ':' + (q.pts.length ? q.pts[q.pts.length - 1].join(',') : '') + ':' + (q.tag ? q.tag.text : '') + q.color).join(';');
+    if (!this._dirty && key === this._key) return;
     const c = this.c, w = c.clientWidth, h = c.clientHeight;
     if (!w) return;
+    this._key = key; this._dirty = false;
     const dpr = window.devicePixelRatio || 1;
     if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
     const g = c.getContext('2d');
@@ -1267,7 +1282,8 @@ function buildSceneA(root) {
           if (S.runs.length > 9) S.runs.shift();
           $('forceMsg2').dataset.n = n;
         }
-        refreshForce();
+        f._ui = (f._ui || 0) + dt;
+        if (!f.running || f._ui > 0.12) { f._ui = 0; refreshForce(); }   // อัปเดตตัวเลขบนแผง 8 ครั้ง/วินาที พอ ภาพ 3 มิติลื่นขึ้น
       }
       const x = -0.75 + Math.min(1.6, f.s * 0.03);
       sedan.position.x = x;
@@ -1716,9 +1732,10 @@ function buildSceneC(root) {
       pArrow.setTo(cx, 0.25, 0, Math.min(0.45, m * S.vel / 0.15 * 0.3));
       pLabel.position.set(cx, 0.3, 0);
       pLabel.setText(S.vel > 0.001 ? `p = ${F3(m * S.vel)} kg·m/s` : '');
-      graph.draw();
-      fGraph.draw();
-      if (S.running && !S.stuck) {
+      S._ui = (S._ui || 0) + dt;
+      const uiNow = S._ui > 0.07 || !S.running; if (uiNow) S._ui = 0;   // วาดกราฟ/ตัวเลขบนแผง ~14 ครั้ง/วินาที ให้ภาพ 3 มิติลื่น
+      if (uiNow) { graph.draw(); fGraph.draw(); }
+      if (uiNow && S.running && !S.stuck) {
         $('cLive').innerHTML = `t = ${F1(S.simT)} s     v = ${F2(S.vel)} m/s     ระยะ = ${F2(S.dist)} m<br>p = mv = ${F3(m * S.vel)} kg·m/s     ΣF = ${F3(S.net)} N` +
           (thrust(S.simT) > 0 ? '   (ลมกำลังพ่น)' : '   (ลมหมด รถค่อย ๆ ช้าลง)');
       }
@@ -1962,13 +1979,18 @@ const KIT = (() => {
   function applyLite(r) { if (r) r.setPixelRatio(pixelRatio()); }
 
   // ตรวจความลื่น: ถ้าภาพกระตุกต่อเนื่อง เปิดโหมดประหยัดให้เอง
-  let acc = 0, frames = 0, warned = false;
+  // ปรับความละเอียดภาพอัตโนมัติแบบเงียบ ๆ: เครื่องเริ่มหน่วง → ลดความละเอียดทีละนิด · ลื่นแล้ว → ค่อย ๆ คืนความคมชัด
+  let acc = 0, frames = 0, prCur = null, good = 0;
   function tick(raw, renderer) {
     acc += raw; frames++;
-    if (acc >= 3) {
-      const fps = frames / acc; acc = 0; frames = 0;
-      if (fps < 15 && !lite && !warned && performance.now() > 9000) { warned = true; lite = true; applyLite(renderer); toast('เครื่องทำงานหนัก จึงเปิดโหมดประหยัดให้อัตโนมัติแล้ว ภาพจะลื่นขึ้น'); }
-    }
+    if (acc < 1.5) return;
+    const fps = frames / acc; acc = 0; frames = 0;
+    if (document.hidden || performance.now() < 4000 || !renderer || !renderer.setPixelRatio) return;
+    const max = pixelRatio();
+    if (prCur === null) prCur = Math.min(max, renderer.getPixelRatio ? renderer.getPixelRatio() : max);
+    if (fps < 42 && prCur > 1) { prCur = Math.max(1, +(prCur - 0.25).toFixed(2)); renderer.setPixelRatio(prCur); good = 0; }
+    else if (fps > 56 && prCur < max) { if (++good >= 4) { prCur = Math.min(max, +(prCur + 0.25).toFixed(2)); renderer.setPixelRatio(prCur); good = 0; } }
+    else good = 0;
   }
 
   // ---------- อ่านให้ฟัง (เสียงภาษาไทยของเครื่อง) ----------
@@ -2259,8 +2281,11 @@ const KIT = (() => {
       if (off.length() < controls.minDistance || off.length() > controls.maxDistance) return;
       camera.position.copy(controls.target).add(off); controls.update();
     });
+    let Rc = null, Rt = 0;
     function frame() {
-      const R = freeRect(), key = [R.l, R.t, R.r, R.b, W, H].map(Math.round).join(',');
+      const now = performance.now();
+      if (!Rc || now - Rt > 300) { Rc = freeRect(); Rt = now; }
+      const R = Rc, key = [R.l, R.t, R.r, R.b, W, H].map(Math.round).join(',');
       if (key !== lastKey) {
         const first = lastKey === ''; lastKey = key;
         camera.setViewOffset(W, H, W / 2 - (R.l + R.r) / 2, H / 2 - (R.t + R.b) / 2, W, H);
@@ -2318,7 +2343,7 @@ async function start3D() {
   V.renderer.setAnimationLoop(() => {
     const raw = clock.getDelta(); KIT.tick(raw, V.renderer);
     const dt = Math.min(raw, 0.05) * timeScale * fxStep(Math.min(raw, 0.05));
-    for (const s of scenes) s.update(dt);
+    scenes.forEach((s, i) => { if (groups[i].visible) s.update(dt); });   // คำนวณเฉพาะฉากที่เปิดอยู่ เครื่องเบาลง
     V.frame(); V.renderer.render(V.scene, V.camera); updateLabels(V.camera, V.renderer); fxAfterRender(V.renderer);
   });
 }
@@ -2384,7 +2409,7 @@ async function start() {
   renderer.setAnimationLoop(() => {
     const raw = clock.getDelta(); KIT.tick(raw, renderer);
     const dt = Math.min(raw, 0.05) * timeScale * fxStep(Math.min(raw, 0.05));
-    for (const s of scenes) s.update(dt);
+    scenes.forEach((s, i) => { if (i === current) s.update(dt); });   // คำนวณเฉพาะฉากที่เปิดอยู่ เครื่องเบาลง
     renderer.render(scene, camera); updateLabels(camera, renderer); fxAfterRender(renderer);
   });
   window.addEventListener('resize', () => { if (current >= 0) scenes[current].onShow(); });
