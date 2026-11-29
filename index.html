@@ -211,6 +211,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
     padding: 0.14em 0.55em; border-radius: 0.6em; background: rgba(6,10,22,0.94); border: 1.5px solid rgba(255,255,255,0.35);
     box-shadow: 0 2px 6px rgba(0,0,0,0.55); text-shadow: 0 1px 0 #000; -webkit-font-smoothing: antialiased; letter-spacing: 0.01em;
     font-family: Sarabun, sans-serif; will-change: transform; }
+  @media (max-width: 379px) { #tools { left: 58px; gap: 4px; } #tools button { font-size: 13px; padding: 6px 8px; } #slowBtn { padding-left: 8px; padding-right: 8px; } }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -256,11 +257,12 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
         <label class="sl" id="tMLab"></label><input type="range" id="tM" min="1000" max="12000" step="100" value="8000">
         <label class="sl" id="tVLab"></label><input type="range" id="tV" min="0" max="30" step="1" value="10">
         <label class="sl" id="sMLab"></label><input type="range" id="sM" min="500" max="2500" step="50" value="1200">
-        <label class="sl" id="sVLab"></label><input type="range" id="sV" min="0" max="80" step="1" value="10">
+        <label class="sl" id="sVLab"></label><input type="range" id="sV" min="0" max="100" step="1" value="10">
         <div class="row">
           <button class="btn go" id="momRec">บันทึกค่า</button>
           <button class="btn" id="momClr" style="flex:0.5">ล้างผล</button>
         </div>
+        <div class="row"><button class="btn" id="ex1Btn">📖 ตัวอย่างที่ 1 ใบความรู้ (6,000 kg กับ 1,200 kg วิ่ง 20 m/s)</button></div>
         <div class="row"><button class="btn" id="misBtn" style="background:#7c3aed">🎯 ภารกิจสุ่ม: ทำให้โมเมนตัมเท่ากัน</button></div>
         <div class="info" id="misMsg"></div>
         <div class="info" id="momSummary"></div>
@@ -302,6 +304,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
         <label class="sl">เลือกผนัง (ยิ่งนุ่ม ยิ่งใช้เวลาชนนาน)</label>
         <div class="chips" id="wallKinds"></div>
         <label class="sl" id="bVLab"></label><input type="range" id="bV" min="2" max="8" step="1" value="4">
+        <label class="sl">หลังชนผนัง (ดูตัวอย่างที่ 2 ในใบความรู้)</label><div class="chips" id="rebKinds"></div>
         <div class="row">
           <button class="btn go" id="ballBtn">ปล่อยลูกบอล</button>
           <button class="btn" id="ballClr" style="flex:0.5">ล้างผล</button>
@@ -332,7 +335,6 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
         <button class="btn on" id="wSmooth">ล้อลื่น (แรงเสียดทานน้อย)</button>
         <button class="btn" id="wRough">ล้อฝืด (แรงเสียดทานมาก)</button>
       </div>
-      <label class="sl">จำนวนลูกโป่ง</label><div class="chips" id="nbRow"></div>
       <label class="sl">หลอดหัวฉีด (แคบ = แรงน้อยพ่นนาน · กว้าง = แรงมากพ่นสั้น)</label><div class="chips" id="nozRow"></div>
       <label class="sl">พื้นที่ทดสอบ</label><div class="chips" id="floorRow"></div>
       <div class="info muted" id="cSetting"></div>
@@ -710,11 +712,173 @@ $('slowBtn').onclick = () => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) Sound.init(); });
 $('soundBtn').onclick = () => { Sound.init(); Sound.on = !Sound.on; $('soundBtn').textContent = Sound.on ? '🔊' : '🔇'; };
 
+// ================= ✨ ลูกเล่นว้าว =================
+// 🎬 มุมกล้องภาพยนตร์: ตอนชนจะสโลว์โมชัน + แสงวาบ + จอสั่น + กล้องโคจรรอบจุดชน (โหมด 3 มิติ)
+// 🗣️ พากย์ผล: อ่านข้อสรุปผลการทดลองออกเสียงอัตโนมัติ · 📸 ถ่ายภาพผล · 📋 คัดลอกตารางผล
+const FX = { cine: true, narr: false, scale: 1, t: -1, lastHit: -1e9, view: null, off0: null, shot: false };
+try { FX.cine = localStorage.getItem('fxCine') !== '0'; FX.narr = localStorage.getItem('fxNarr') === '1'; } catch (e) {}
+(function fxUI() {
+  const st = document.createElement('style');
+  st.textContent = `
+  #fxMenu { position: fixed; z-index: 35; left: 12px; top: calc(env(safe-area-inset-top, 0px) + 98px); display: none; flex-direction: column; gap: 6px;
+    background: rgba(15,22,40,0.96); border: 2px solid #c084fc; border-radius: 16px; padding: 10px; width: min(300px, calc(100vw - 24px)); box-shadow: 0 8px 28px rgba(0,0,0,0.5); }
+  #fxMenu button { font: inherit; font-size: 15px; color: #fff; background: #26324f; border: 0; border-radius: 12px; padding: 10px 12px; text-align: left; cursor: pointer; }
+  #fxMenu button.on { background: #6d28d9; }
+  #fxMenu .t { font-size: 13px; color: #c4b5fd; padding: 0 4px; }
+  #fxBtn { border-color: #c084fc !important; }
+  #fxFlash { position: fixed; inset: 0; z-index: 11; pointer-events: none; opacity: 0;
+    background: radial-gradient(circle at 50% 42%, rgba(255,255,255,0.9), rgba(255,230,120,0.35) 30%, rgba(255,255,255,0) 65%); }
+  #fxFlash.go { animation: fxFl 0.45s ease-out; }
+  @keyframes fxFl { 0% { opacity: 0.95; } 100% { opacity: 0; } }
+  .fxShake #ar, .fxShake #lblLayer { animation: fxSh 0.4s; }
+  @keyframes fxSh { 0%,100% { transform: translate(0,0); } 20% { transform: translate(-7px,3px); } 40% { transform: translate(6px,-4px); } 60% { transform: translate(-4px,2px); } 80% { transform: translate(3px,-1px); } }
+  #fxBars::before, #fxBars::after { content: ''; position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 11; transition: height 0.3s; }
+  #fxBars::before { top: 0; } #fxBars::after { bottom: 0; }
+  #fxBars.on::before, #fxBars.on::after { height: 7vh; }
+  #fxSlowTag { position: fixed; z-index: 12; left: 50%; bottom: calc(44vh + 14px); transform: translateX(-50%); font-weight: 800; font-size: 22px; color: #ffd91a;
+    text-shadow: 0 2px 6px #000; letter-spacing: 0.08em; opacity: 0; transition: opacity 0.25s; pointer-events: none; }
+  #fxSlowTag.on { opacity: 1; }
+  #fxShot { position: fixed; inset: 0; z-index: 50; display: none; background: rgba(5,10,20,0.85); align-items: center; justify-content: center; flex-direction: column; gap: 10px; padding: 14px; }
+  #fxShot img { max-width: 100%; max-height: 68vh; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,0.6); -webkit-touch-callout: default; }
+  #fxShot .row2 { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  #fxShot button, #fxShot a { font: inherit; font-size: 16px; color: #fff; background: #2563eb; border: 0; border-radius: 12px; padding: 10px 16px; text-decoration: none; cursor: pointer; }
+  #fxShot .muted { color: #cbd5e1; font-size: 14px; text-align: center; }`;
+  document.head.appendChild(st);
+  const fl = document.createElement('div'); fl.id = 'fxFlash'; document.body.appendChild(fl);
+  const bars = document.createElement('div'); bars.id = 'fxBars'; document.body.appendChild(bars);
+  const tag = document.createElement('div'); tag.id = 'fxSlowTag'; tag.textContent = 'S L O W  M O T I O N'; document.body.appendChild(tag);
+  const shot = document.createElement('div'); shot.id = 'fxShot'; document.body.appendChild(shot);
+  const menu = document.createElement('div'); menu.id = 'fxMenu'; document.body.appendChild(menu);
+  const btn = document.createElement('button'); btn.id = 'fxBtn'; btn.textContent = '✨'; btn.title = 'ลูกเล่นว้าว';
+  $('tools').appendChild(btn);
+  const paint = () => {
+    menu.innerHTML = `<div class="t">✨ ลูกเล่นว้าว</div>
+      <button id="fxCine" class="${FX.cine ? 'on' : ''}">🎬 มุมกล้องภาพยนตร์ตอนชน: ${FX.cine ? 'เปิด' : 'ปิด'}</button>
+      <button id="fxNarr" class="${FX.narr ? 'on' : ''}">🗣️ พากย์ผลการทดลองอัตโนมัติ: ${FX.narr ? 'เปิด' : 'ปิด'}</button>
+      <button id="fxSnap">📸 ถ่ายภาพผลการทดลอง (ไว้แปะใบกิจกรรม/นำเสนอ)</button>
+      <button id="fxCopy">📋 คัดลอกตารางผล (วางใน Excel / Google Sheets)</button>`;
+    $('fxCine').onclick = () => { FX.cine = !FX.cine; try { localStorage.setItem('fxCine', FX.cine ? '1' : '0'); } catch (e) {} paint(); };
+    $('fxNarr').onclick = () => { FX.narr = !FX.narr; try { localStorage.setItem('fxNarr', FX.narr ? '1' : '0'); } catch (e) {} paint(); if (FX.narr) KIT.speak('เปิดการพากย์ผลแล้ว', true); };
+    $('fxSnap').onclick = () => { menu.style.display = 'none'; FX.shot = true; };
+    $('fxCopy').onclick = () => { menu.style.display = 'none'; fxCopy(); };
+  };
+  btn.onclick = (e) => { e.stopPropagation(); paint(); menu.style.display = menu.style.display === 'flex' ? 'none' : 'flex'; };
+  document.addEventListener('pointerdown', (e) => { if (menu.style.display === 'flex' && !menu.contains(e.target) && e.target !== btn) menu.style.display = 'none'; });
+  // 🗣️ พากย์ผล: ฟังข้อความสรุปผลที่เปลี่ยนไปในแผงควบคุม
+  let narrT = 0;
+  const watch = document.querySelectorAll('#panel .msg, #c1Pred, #e2Pred, #objQ, #qFeed');
+  const mo = new MutationObserver((list) => {
+    if (!FX.narr) return;
+    const el = list[list.length - 1].target.nodeType === 1 ? list[list.length - 1].target : list[list.length - 1].target.parentElement;
+    const box = el && el.closest('.msg, #c1Pred, #e2Pred, #objQ, #qFeed'); if (!box || !box.offsetParent) return;
+    const txt = box.innerText.trim(); if (!txt || txt === box._said) return;
+    clearTimeout(narrT); narrT = setTimeout(() => { box._said = txt; KIT.speak(txt.replace(/^🤔\s*/, ''), true); }, 700);
+  });
+  watch.forEach((w) => mo.observe(w, { childList: true, characterData: true, subtree: true }));
+})();
+// เวลาในฉาก: ช้าลงตอนชน แล้วค่อย ๆ กลับมาปกติ
+function fxStep(raw) {
+  if (FX.t < 0) return 1;
+  FX.t += raw;
+  const T = 1.5, R = 0.5;   // ช้า 1.5 วินาที แล้วค่อย ๆ เร็วขึ้นใน 0.5 วินาที
+  FX.scale = FX.t < T ? 0.18 : FX.t < T + R ? 0.18 + 0.82 * (FX.t - T) / R : 1;
+  const V = FX.view;
+  if (V && FX.off0) {   // กล้องโคจรรอบจุดชนแล้วกลับที่เดิม
+    const k = Math.min(1, FX.t / (T + R)), a = 0.55 * Math.sin(Math.PI * k), z = 1 - 0.18 * Math.sin(Math.PI * k);
+    const o = FX.off0.clone().multiplyScalar(z).applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
+    V.camera.position.copy(V.controls.target).add(o);
+  }
+  if (FX.t >= T + R) { FX.t = -1; FX.scale = 1; FX.off0 = null; $('fxBars').classList.remove('on'); $('fxSlowTag').classList.remove('on'); }
+  return FX.scale;
+}
+function fxImpact(hard) {
+  if (!FX.cine) return;
+  const now = performance.now();
+  const fl = $('fxFlash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+  if (hard) { document.documentElement.classList.remove('fxShake'); void document.documentElement.offsetWidth; document.documentElement.classList.add('fxShake'); setTimeout(() => document.documentElement.classList.remove('fxShake'), 450); }
+  if (now - FX.lastHit < 4000 || FX.t >= 0) return;   // สโลว์โมชันไม่ถี่เกินไป
+  FX.lastHit = now; FX.t = 0;
+  $('fxBars').classList.add('on'); $('fxSlowTag').classList.add('on');
+  if (FX.view) FX.off0 = FX.view.camera.position.clone().sub(FX.view.controls.target);
+}
+{ const _thud = Sound.thud.bind(Sound); Sound.thud = (hard) => { _thud(hard); try { fxImpact(hard); } catch (e) {} }; }
+document.addEventListener('pointerdown', (e) => { if (FX.off0 && e.target.tagName === 'CANVAS') FX.off0 = null; }, true);   // ผู้ใช้หมุนเองระหว่างโคจร = หยุดโคจร
+// 📋 คัดลอกตารางผลของฉากที่เปิดอยู่
+function fxCopy() {
+  const tabs = [...document.querySelectorAll('#panel table')].filter((t) => t.offsetParent && t.rows.length > 1);
+  if (!tabs.length) { KIT.toast('ยังไม่มีตารางผลในฉากนี้ ลองทำการทดลองก่อนนะ'); return; }
+  const txt = tabs.map((t) => [...t.rows].map((r) => [...r.cells].map((c) => c.innerText.replace(/\s+/g, ' ').trim()).join('\t')).join('\n')).join('\n\n');
+  const done = () => KIT.toast('📋 คัดลอกตารางแล้ว นำไปวางใน Excel, Google Sheets หรือ LINE ได้เลย');
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, () => fallback());
+  else fallback();
+  function fallback() { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) {} ta.remove(); }
+}
+// 📸 ถ่ายภาพ: เรียกหลังวาดภาพในเฟรมเดียวกัน (ภาพจาก WebGL ยังอยู่ครบ)
+function fxAfterRender(renderer) {
+  if (!FX.shot) return;
+  FX.shot = false;
+  try {
+    const W = innerWidth, H = innerHeight, p = $('panel');
+    let R = { x: 0, y: 92, w: W, h: H - 92 };
+    if (p && getComputedStyle(p).display !== 'none') { const pr = p.getBoundingClientRect(); if (pr.height >= H * 0.85 && pr.left > W * 0.3) R.w = pr.left; else R.h = Math.max(160, pr.top - R.y); }
+    const s = 2, head = 62;
+    const title = ($('panelTitle') && $('panelTitle').textContent) || document.title;
+    let res = '';
+    const act = [...document.querySelectorAll('#panel .msg, #panel .info')].filter((e) => e.offsetParent && e.innerText.trim());
+    if (act.length) res = (act.find((e) => e.classList.contains('msg')) || act[0]).innerText.trim().replace(/\n+/g, ' · ');
+    const g0 = document.createElement('canvas').getContext('2d'); g0.font = '600 15px Sarabun, sans-serif';
+    const lines = []; let cur = '';
+    for (const w of res.split(' ')) { if (g0.measureText(cur + ' ' + w).width > R.w - 28) { lines.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; if (lines.length >= 4) break; }
+    if (cur && lines.length < 4) lines.push(cur);
+    const foot = 30 + lines.length * 21;
+    const c = document.createElement('canvas'); c.width = R.w * s; c.height = (head + R.h + foot) * s;
+    const g = c.getContext('2d'); g.scale(s, s);
+    g.fillStyle = '#0f1628'; g.fillRect(0, 0, R.w, head + R.h + foot);
+    const vid = document.querySelector('#ar video');
+    if (vid && vid.readyState >= 2) { const vr = vid.getBoundingClientRect(); g.drawImage(vid, vr.left - R.x, vr.top - R.y + head, vr.width, vr.height); }
+    const cr = renderer.domElement.getBoundingClientRect();
+    g.save(); g.beginPath(); g.rect(0, head, R.w, R.h); g.clip();
+    g.drawImage(renderer.domElement, cr.left - R.x, cr.top - R.y + head, cr.width, cr.height);
+    document.querySelectorAll('#lblLayer .lbl').forEach((el) => {
+      if (el.style.display === 'none') return;
+      const b = el.getBoundingClientRect(), cs = getComputedStyle(el);
+      const x = b.left - R.x, y = b.top - R.y + head;
+      g.fillStyle = 'rgba(6,10,22,0.94)'; g.beginPath(); g.roundRect(x, y, b.width, b.height, b.height * 0.4); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 1.5; g.stroke();
+      g.fillStyle = cs.color; g.font = `700 ${cs.fontSize} Sarabun, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(el.textContent, x + b.width / 2, y + b.height / 2 + 1);
+    });
+    g.restore();
+    const grd = g.createLinearGradient(0, 0, R.w, 0); grd.addColorStop(0, '#1d4ed8'); grd.addColorStop(1, '#7c3aed');
+    g.fillStyle = grd; g.fillRect(0, 0, R.w, head);
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.font = '700 19px Sarabun, sans-serif'; g.fillText(title, 14, 27);
+    const d = new Date(), two = (n) => String(n).padStart(2, '0');
+    g.font = '14px Sarabun, sans-serif'; g.fillStyle = '#dbeafe';
+    g.fillText(`STEM-AR ฟิสิกส์ ม.4 · ${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear() + 543} ${two(d.getHours())}:${two(d.getMinutes())}`, 14, 50);
+    g.fillStyle = '#1a2338'; g.fillRect(0, head + R.h, R.w, foot);
+    g.fillStyle = '#ffd91a'; g.font = '700 14px Sarabun, sans-serif'; g.fillText('ผลการทดลอง', 14, head + R.h + 20);
+    g.fillStyle = '#e2e8f0'; g.font = '600 15px Sarabun, sans-serif';
+    lines.forEach((l, i) => g.fillText(l, 14, head + R.h + 40 + i * 21));
+    const url = c.toDataURL('image/png');
+    const box = $('fxShot');
+    box.innerHTML = `<img alt="ภาพผลการทดลอง" src="${url}"><div class="muted">iPhone: กดค้างที่ภาพ แล้วเลือก “บันทึกลงในรูปภาพ” · Android: กดปุ่มบันทึก</div>
+      <div class="row2"><button id="fxShare">📤 แชร์ / บันทึก</button><a id="fxDl" download="ผลการทดลอง_AR.png" href="${url}">⬇️ ดาวน์โหลด</a><button id="fxClose" style="background:#475569">ปิด</button></div>`;
+    box.style.display = 'flex'; Sound.init(); Sound.pop();
+    $('fxClose').onclick = () => { box.style.display = 'none'; };
+    $('fxShare').onclick = async () => {
+      try { const blob = await (await fetch(url)).blob(), file = new File([blob], 'ผลการทดลอง_AR.png', { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: title }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+      $('fxDl').click();
+    };
+  } catch (e) { KIT.toast('ถ่ายภาพไม่สำเร็จ ลองใหม่อีกครั้ง'); }
+}
+
 // ---------- ฉาก A: โมเมนตัม ----------
 function buildSceneA(root) {
   const S = { mode: 'mom', truckM: 8000, truckV: 10, sedanM: 1200, sedanV: 10, mul: 1,
     force: { running: false, t: 0, v: 0, p: 0, s: 0, next: 0, series: null, slope: false },
-    runs: [], cnt: trialCounter(), log: [], ball: { running: false, phase: 'idle', x: -0.55, vel: 0, bounced: false, soft: false, kind: 2, wall: 0, v: 4, tc: 0, s: 0, F: 0, runs: [], series: null, cur: null } };
+    runs: [], cnt: trialCounter(), log: [], ball: { running: false, phase: 'idle', x: -0.55, vel: 0, bounced: false, soft: false, kind: 2, wall: 0, v: 4, reb: 0, tc: 0, s: 0, F: 0, runs: [], series: null, cur: null } };
 
   const road = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.01, 0.8), mat(0x3a4150));
   root.add(road);
@@ -753,6 +917,9 @@ function buildSceneA(root) {
     { n: 'เบาะยิมนาสติก', dt: 0.3, soft: true, c: 0x3b82f6, col: '#33d9ff' },
   ];
   const HARD_DT = 0.01, SOFT_DT = 0.2;
+  // ความเร็วหลังชน: เด้งกลับเท่าเดิม · เด้งกลับช้าลง (4 → 3 m/s ตามตัวอย่างที่ 2) · หยุดติดผนัง
+  const REBS = [{ n: 'เด้งกลับเท่าเดิม', k: 1 }, { n: 'เด้งกลับช้าลง (¾ เท่า)', k: 0.75 }, { n: 'หยุดติดผนัง', k: 0 }];
+  const vOut = () => +(S.ball.v * REBS[S.ball.reb].k).toFixed(2);
   const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), mat(0xff8c1a)); ball.scale.setScalar(0.06);
   const ballNow = makeArrow(0x33d9ff), ballBefore = makeArrow(0x33d9ff), ballDp = makeArrow(0xffd91a);
   ballBefore.setOpacity(0.35);
@@ -924,13 +1091,15 @@ function buildSceneA(root) {
   const resetBallPos = () => { const b = S.ball; b.bounced = false; b.phase = 'idle'; b.x = -0.55; };
   $('ballKinds').querySelectorAll('button').forEach((x) => x.onclick = () => { if (S.ball.running) return; S.ball.kind = +x.dataset.i; resetBallPos(); refreshBall(); });
   $('wallKinds').querySelectorAll('button').forEach((x) => x.onclick = () => { if (S.ball.running) return; S.ball.wall = +x.dataset.i; resetBallPos(); refreshBall(); });
+  $('rebKinds').innerHTML = REBS.map((q, i) => `<button data-i="${i}">${q.n}</button>`).join('');
+  $('rebKinds').querySelectorAll('button').forEach((x) => x.onclick = () => { if (S.ball.running) return; S.ball.reb = +x.dataset.i; resetBallPos(); refreshBall(); });
   $('bV').oninput = (e) => { if (S.ball.running) { e.target.value = S.ball.v; return; } S.ball.v = +e.target.value; resetBallPos(); refreshBall(); };
   $('ballBtn').onclick = () => {
     const b = S.ball;
     if (b.running) return;
     Object.assign(b, { running: true, phase: 'in', x: -0.55, vel: 0.5, bounced: false, tc: 0, s: 0, F: 0 });
     const B = BV(), Wl = WV();
-    b.cur = { ball: b.kind, wall: b.wall, m: B.m, v: b.v, dt: Wl.dt, dp: 2 * B.m * b.v };
+    b.cur = { ball: b.kind, wall: b.wall, m: B.m, v: b.v, vo: vOut(), dt: Wl.dt, dp: B.m * (b.v + vOut()) };
     b.cur.F = b.cur.dp / b.cur.dt;
     b.series = ballGraph.add(Wl.col, '', Wl.col + '55');
     // ปรับสเกลกราฟให้เห็นทุกเส้น
@@ -1029,28 +1198,31 @@ function buildSceneA(root) {
     b.soft = Wl.soft;
     $('ballKinds').querySelectorAll('button').forEach((x) => x.classList.toggle('on', +x.dataset.i === b.kind));
     $('wallKinds').querySelectorAll('button').forEach((x) => x.classList.toggle('on', +x.dataset.i === b.wall));
-    $('bVLab').textContent = `ความเร็วก่อนชน v = ${b.v} m/s (เด้งกลับด้วยความเร็วเท่าเดิม)`;
+    $('rebKinds').querySelectorAll('button').forEach((x) => x.classList.toggle('on', +x.dataset.i === b.reb));
+    const vo = vOut();
+    $('bVLab').textContent = `ความเร็วก่อนชน u = ${b.v} m/s`;
     wall.visible = S.mode === 'ball' && !Wl.soft; foam.visible = S.mode === 'ball' && Wl.soft;
     wall.material.color.set(Wl.c); foam.material.color.set(Wl.c);
     ball.material.color.set(B.c); ball.scale.setScalar(B.r);
-    const m = B.m, v = b.v, p = m * v, f = (x) => +x.toFixed(3);
-    let s = `กำหนดทิศไปทางขวาเป็นบวก (+)\n${B.n} m = ${m} kg วิ่งด้วยความเร็ว ${v} m/s เข้าชน${Wl.n} แล้วเด้งกลับด้วยความเร็ว ${v} m/s\n` +
+    const m = B.m, v = b.v, p = m * v, po = m * vo, f = (x) => +x.toFixed(3);
+    let s = `กำหนดทิศเข้าหาผนัง (ไปทางขวา) เป็นบวก (+)\n${B.n} m = ${m} kg วิ่งด้วยความเร็ว ${v} m/s เข้าชน${Wl.n} ` + (vo ? `แล้วเด้งกลับด้วยความเร็ว ${vo} m/s\n` : 'แล้วหยุดติดผนัง\n') +
       '<span style="color:#ffd91a">สูตร  p = mv     Δp = p หลัง − p ก่อน     J = Δp = F·Δt     F = Δp / Δt</span>\n';
     if (b.phase === 'idle') s += `กด “ปล่อยลูกบอล” แล้วสังเกตลูกศรโมเมนตัมก่อนชนและหลังชน\nลองเปลี่ยนผนัง (Δt) โดยใช้ลูกบอลและความเร็วเดิม แล้วเทียบแรงดลเฉลี่ย`;
     else {
       s += `\np ก่อนชน = mv = (${m})(+${v}) = +${f(p)} kg·m/s`;
       if (b.phase === 'contact') s += '\n<span class="orange">กำลังชน... (ภาพช้าลงให้เห็นช่วงสัมผัส)</span>';
       if (b.bounced) {
-        s += `\np หลังชน = mv = (${m})(−${v}) = −${f(p)} kg·m/s\nΔp = (−${f(p)}) − (+${f(p)}) = −${f(2 * p)} kg·m/s`;
-        s += `\n<span class="good">การดลจากผนัง J = Δp = −${f(2 * p)} N·s (ทิศไปทางซ้าย)</span>`;
+        s += `\np หลังชน = mv = (${m})(${vo ? '−' + vo : '0'}) = ${vo ? '−' + f(po) : '0'} kg·m/s\nΔp = mv − mu = (${vo ? '−' + f(po) : '0'}) − (+${f(p)}) = −${f(p + po)} kg·m/s`;
+        s += `\n<span class="good">การดลจากผนัง J = Δp = −${f(p + po)} N·s (ทิศออกจากผนัง)</span>`;
+        if (vo) s += `\n<span class="muted">ถ้าหยุดติดผนัง Δp จะเหลือแค่ ${f(p)} kg·m/s · เด้งกลับจึงเปลี่ยนโมเมนตัมมากกว่า</span>`;
         s += `\nเวลาที่สัมผัส${Wl.n} Δt = ${dt} s`;
-        s += `\n<b>แรงดลเฉลี่ย F = Δp/Δt = ${f(2 * p)} / ${dt} = ${N(2 * p / dt)} N</b>`;
+        s += `\n<b>แรงดลเฉลี่ย F = Δp/Δt = ${f(p + po)} / ${dt} = ${N((p + po) / dt)} N</b>`;
       }
     }
     $('ballInfo').innerHTML = s.replace(/\n/g, '<br>');
     // เทียบผล: ลูกบอลและความเร็วเดียวกัน แต่ผนังต่างกัน
     const rs = b.runs, last = rs[rs.length - 1];
-    const same = last ? rs.filter((r) => r.ball === last.ball && r.v === last.v && r.wall !== last.wall) : [];
+    const same = last ? rs.filter((r) => r.ball === last.ball && r.v === last.v && r.vo === last.vo && r.wall !== last.wall) : [];
     let msg = '';
     if (same.length) {
       const o = same[same.length - 1], hi = o.dt < last.dt ? o : last, lo = o.dt < last.dt ? last : o;
@@ -1110,7 +1282,7 @@ function buildSceneA(root) {
     } else {
       const b = S.ball, FACE = 0.57;
       const Bk = BALLS[b.kind], Wl = WALLS[b.wall], R = Bk.r;
-      const physDt = Wl.dt, dpMag = 2 * Bk.m * b.v;
+      const vo = b.cur ? b.cur.vo : vOut(), physDt = Wl.dt, dpMag = Bk.m * (b.v + vo);
       const visDur = 0.4 + Math.min(1.4, physDt * 4.5);              // ช่วงชนแสดงแบบช้าลง
       const depth = Wl.soft ? Math.min(0.12, 0.02 + physDt * 0.35) : 0.006 + physDt * 0.4;
       let pen = 0;
@@ -1129,12 +1301,12 @@ function buildSceneA(root) {
           if (b.s >= 1) {
             ser.pts.push([physDt, 0]);
             ser.tag = { t: physDt, p: dpMag / physDt * 1.25, text: `${Wl.n}: F เฉลี่ย ${N(dpMag / physDt)} N` };
-            b.phase = 'out'; b.vel = -0.5; b.F = 0; b.runs.push(b.cur); if (b.runs.length > 6) b.runs.shift(); refreshBall(); S.refreshBallTable();
+            b.phase = 'out'; b.vel = -0.5 * (vo / b.v); b.F = 0; b.runs.push(b.cur); if (b.runs.length > 6) b.runs.shift(); refreshBall(); S.refreshBallTable();
           }
           ballGraph.draw();
         } else {
           b.x += b.vel * dt;
-          if (b.x < -0.6) { b.running = false; b.phase = 'end'; $('ballBtn').disabled = false; }
+          if (b.x < -0.6 || b.vel === 0) { b.running = false; b.phase = 'end'; $('ballBtn').disabled = false; }
         }
       }
       ball.position.set(b.x + pen, R, 0);
@@ -1146,15 +1318,16 @@ function buildSceneA(root) {
       wallForce.setTo(b.x + pen - R - 0.01, 0.06, 0, b.phase === 'contact' ? -Math.max(0.03, 0.55 * b.F / (dpMag / physDt * Math.PI / 2)) : 0, 0.016);
       wallForceLabel.position.set(b.x - 0.1, 0.26, -0.15);
       wallForceLabel.setText(b.phase === 'contact' ? `แรงจากผนัง ${N(b.F)} N` : '');
-      const pm = +(Bk.m * b.v).toFixed(3), pSign = b.phase === 'in' ? 1 : b.phase === 'out' || b.phase === 'end' ? -1 : 0;
+      const pm = +(Bk.m * b.v).toFixed(3), pmo = +(Bk.m * vo).toFixed(3), kk = b.v ? vo / b.v : 0;
+      const after = b.phase === 'out' || b.phase === 'end', pSign = b.phase === 'in' ? 1 : after ? -1 : 0;
       const aLen = 0.12 + 0.22 * Math.min(1, Math.log10(1 + pm * 3) / Math.log10(1 + 16 * 3));
-      ballNow.setTo(b.x, 0.2, 0, pSign * aLen);
+      ballNow.setTo(b.x, 0.2, 0, pSign > 0 ? aLen : after ? -aLen * kk : 0);
       ballLabel.position.set(b.x, 0.3, 0);
-      ballLabel.setText(pSign ? `p = ${pSign > 0 ? '+' : '−'}${pm} kg·m/s` : '');
+      ballLabel.setText(b.phase === 'in' ? `p = +${pm} kg·m/s` : after ? (pmo ? `p = −${pmo} kg·m/s` : 'p = 0 (หยุดติดผนัง)') : '');
       ballBefore.setTo(0.15, 0.2, -0.2, b.bounced ? aLen : 0);
-      ballDp.setTo(0.5, 0.2, 0.2, b.bounced && b.phase !== 'contact' ? -2 * aLen : 0, 0.016);
+      ballDp.setTo(0.5, 0.2, 0.2, b.bounced && b.phase !== 'contact' ? -aLen * (1 + kk) : 0, 0.016);
       ballDpLabel.position.set(0.2, 0.3, 0.2);
-      ballDpLabel.setText(b.bounced && b.phase !== 'contact' ? `Δp = −${+(2 * pm).toFixed(3)} kg·m/s  (J จากผนัง)` : '');
+      ballDpLabel.setText(b.bounced && b.phase !== 'contact' ? `Δp = −${+(pm + pmo).toFixed(3)} kg·m/s  (J จากผนัง)` : '');
     }
   }
 
@@ -1182,7 +1355,7 @@ function buildSceneA(root) {
   function refreshBallTable() {
     const rs = S.ball.runs, f = (x) => +x.toFixed(3);
     $('ballTable').innerHTML = '<tr><th>ลูกบอล</th><th>ผนัง</th><th>p ก่อน</th><th>p หลัง</th><th>Δp (kg·m/s)</th><th>Δt (s)</th><th>F เฉลี่ย (N)</th></tr>' +
-      (rs.length ? rs.map((r) => `<tr><td>${BALLS[r.ball].n} ${r.m} kg · ${r.v} m/s</td><td>${WALLS[r.wall].n}</td><td>+${f(r.m * r.v)}</td><td>−${f(r.m * r.v)}</td><td>−${f(r.dp)}</td><td>${r.dt}</td><td>${N(r.F)}</td></tr>`).join('')
+      (rs.length ? rs.map((r) => `<tr><td>${BALLS[r.ball].n} ${r.m} kg · ${r.v} m/s</td><td>${WALLS[r.wall].n}</td><td>+${f(r.m * r.v)}</td><td>${r.vo ? '−' + f(r.m * r.vo) : '0'}</td><td>−${f(r.dp)}</td><td>${r.dt}</td><td>${N(r.F)}</td></tr>`).join('')
         : '<tr><td colspan="7" class="muted">ยังไม่มีผล ลองใช้ลูกบอลเดิม ความเร็วเดิม แต่เปลี่ยนผนัง</td></tr>');
   }
   S.refreshBallTable = refreshBallTable;
@@ -1218,6 +1391,12 @@ function buildSceneA(root) {
     }
   };
   for (const id of ['sV', 'sM', 'tV', 'tM']) $(id).addEventListener('input', misCheck);
+  $('ex1Btn').onclick = () => {   // ตัวอย่างที่ 1 ในใบความรู้: รถเก๋ง 1,200 kg กับรถบรรทุก 6,000 kg วิ่ง 20 m/s เท่ากัน
+    S.truckM = 6000; S.truckV = 20; S.sedanM = 1200; S.sedanV = 20;
+    $('tM').value = 6000; $('tV').value = 20; $('sM').value = 1200; $('sV').value = 20;
+    refreshMom();
+    $('misMsg').innerHTML = 'ตัวอย่างที่ 1: รถบรรทุก p = 6,000 × 20 = <b>120,000 kg·m/s</b> · รถเก๋ง p = 1,200 × 20 = <b>24,000 kg·m/s</b><br>🤔 ลองเลื่อนความเร็วรถเก๋งให้โมเมนตัมเท่ารถบรรทุก ต้องเร็วกี่ m/s? (เลื่อนแถบความเร็วรถเก๋งไปที่ 100 m/s แล้วดูลูกศรสองเส้นยาวเท่ากัน)';
+  };
 
   // ----- ปุ่ม 💡 วิธีคิด -----
   function explain() {
@@ -1246,11 +1425,11 @@ function buildSceneA(root) {
         `<b>ขั้น 4</b> รถเริ่มจากหยุดนิ่ง v = Δp ÷ m = ${N(F * 3)} ÷ ${N(m)} = <b>${(F * 3 / m).toFixed(1)} m/s</b>`,
         `<b>สรุป</b> ความชันกราฟ p–t = Δp/Δt = ${N(F * 3)} ÷ 3 = ${N(F)} N = แรงลัพธ์พอดี`]);
     }
-    const b = S.ball, Bk = BALLS[b.kind], Wl = WALLS[b.wall], m = Bk.m, v = b.v, p = +(m * v).toFixed(3), dp = +(2 * m * v).toFixed(3);
+    const b = S.ball, Bk = BALLS[b.kind], Wl = WALLS[b.wall], m = Bk.m, v = b.v, vo = vOut(), p = +(m * v).toFixed(3), po = +(m * vo).toFixed(3), dp = +(m * (v + vo)).toFixed(3);
     const other = WALLS.find((w) => w !== Wl && w.soft !== Wl.soft) || WALLS[3];
     return W([`<b>ขั้น 1</b> กำหนดทิศขวาเป็นบวก ${Bk.n} m = ${m} kg ความเร็ว ${v} m/s`,
-      `<b>ขั้น 2</b> p ก่อนชน = ${m} × (+${v}) = +${p} kg·m/s · p หลังชน = ${m} × (−${v}) = −${p} kg·m/s`,
-      `<b>ขั้น 3</b> Δp = p หลัง − p ก่อน = (−${p}) − (+${p}) = <b>−${dp} kg·m/s</b> (ขนาด ${dp})`,
+      `<b>ขั้น 2</b> p ก่อนชน = ${m} × (+${v}) = +${p} kg·m/s · p หลังชน = ${m} × (${vo ? '−' + vo : '0'}) = ${vo ? '−' + po : '0'} kg·m/s`,
+      `<b>ขั้น 3</b> Δp = mv − mu = (${vo ? '−' + po : '0'}) − (+${p}) = <b>−${dp} kg·m/s</b> (ขนาด ${dp})`,
       `<b>ขั้น 4</b> ${Wl.n} Δt = ${Wl.dt} s → F = ${dp} ÷ ${Wl.dt} = <b>${N(dp / Wl.dt)} N</b>`,
       `<b>ขั้น 5</b> ถ้าเป็น${other.n} Δt = ${other.dt} s → F = ${dp} ÷ ${other.dt} = <b>${N(dp / other.dt)} N</b>`,
       `<b>สรุป</b> Δp เท่ากัน แต่เวลาชนยิ่งนาน แรงดลเฉลี่ยยิ่งน้อย (F = Δp/Δt)`]);
@@ -1430,15 +1609,12 @@ function buildSceneC(root) {
     $(id).querySelectorAll('button').forEach((b) => b.onclick = () => { if (S.running) return; S[key] = +b.dataset.i; refreshSetting(); }); };
   chipRow('nozRow', NOZ, 'noz', (o) => `หลอด${o.n}`);
   chipRow('floorRow', FLOORS, 'floor', (o) => o.n);
-  $('nbRow').innerHTML = '<button data-n="1">ลูกโป่ง 1 ลูก</button><button data-n="2">ลูกโป่ง 2 ลูก</button>';
-  $('nbRow').querySelectorAll('button').forEach((b) => b.onclick = () => { if (S.running) return; S.nb = +b.dataset.n; refreshSetting(); });
 
   function refreshSetting() {
     document.querySelectorAll('#sizeRow button').forEach((b) => b.classList.toggle('on', +b.dataset.size === S.size));
     $('wSmooth').classList.toggle('on', S.smooth); $('wRough').classList.toggle('on', !S.smooth);
     $('nozRow').querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.i === S.noz));
     $('floorRow').querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.i === S.floor));
-    $('nbRow').querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.n === S.nb));
     balloon2.visible = S.nb === 2; nozzle.scale.set([0.6, 1, 1.8][S.noz], 1, [0.6, 1, 1.8][S.noz]);
     const m = S.massG / 1000;
     $('cMLab').textContent = `มวลรถ  m = ${S.massG} g  (${F3(m)} kg)`;
@@ -1470,7 +1646,7 @@ function buildSceneC(root) {
     S.stuck = F0n() * S.jit <= mu() * (S.massG / 1000) * g;
     fGraph.pMax = Math.max(0.2, Math.ceil(F0n() * 1.1 / 0.1) * 0.1); fGraph.pStep = fGraph.pMax > 0.4 ? 0.1 : 0.05;
     $('launchBtn').disabled = true;
-    if (S.stuck) $('cLive').innerHTML = '<span class="bad"><b>แรงจากลมน้อยกว่าแรงเสียดทาน รถไม่ออกตัว!</b></span><br>ลองลดมวลรถ ใช้ล้อลื่น พื้นลื่นขึ้น ลูกโป่งใหญ่ขึ้น หรือเพิ่มเป็น 2 ลูก';
+    if (S.stuck) $('cLive').innerHTML = '<span class="bad"><b>แรงจากลมน้อยกว่าแรงเสียดทาน รถไม่ออกตัว!</b></span><br>ลองลดมวลรถ ใช้ล้อลื่น พื้นลื่นขึ้น หรือใช้ลูกโป่งใหญ่ขึ้น';
   }
 
   function step(h) {
@@ -1493,7 +1669,7 @@ function buildSceneC(root) {
     S.running = false;
     $('launchBtn').disabled = false;
     const key = [S.size, S.massG, S.smooth, S.noz, S.floor, S.nb].join('|'), n = S.cnt2.next(key);
-    S.results.push({ key, n, label: [sizeNames[S.size] + (S.nb === 2 ? ' ×2' : ''), S.massG, (S.smooth ? 'ลื่น' : 'ฝืด'), `หลอด${NOZ[S.noz].n} · ${FLOORS[S.floor].n}`], v: [S.pMax, S.dist] });
+    S.results.push({ key, n, label: [sizeNames[S.size], S.massG, (S.smooth ? 'ลื่น' : 'ฝืด'), `หลอด${NOZ[S.noz].n} · ${FLOORS[S.floor].n}`], v: [S.pMax, S.dist] });
     if (S.pMax > graph.pMax * 0.95) { graph.pMax = Math.ceil(S.pMax * 1.15 / 0.05) * 0.05; graph.pStep = graph.pMax > 0.3 ? 0.1 : 0.05; graph.draw(); }
     if (S.results.length > 12) S.results.shift();
     if (S.stuck || S.dist < 0.001) $('cLive').innerHTML = `<span class="bad">ครั้งที่ ${n} รถไม่ออกตัว</span> เพราะแรงจากลมน้อยกว่าแรงเสียดทาน`;
@@ -1580,7 +1756,7 @@ function buildSceneC(root) {
     const last = S.results[S.results.length - 1];
     const L = [`<b>ขั้น 1</b> มวลรถ ${S.massG} g = ${F3(m)} kg · แรงเสียดทาน f = μmg = ${mu()} × ${F3(m)} × 9.81 = <b>${F3(fr)} N</b>`,
       `<b>ขั้น 2</b> แรงจากลมสูงสุด ${F2(F0)} N ${F0 > fr ? `มากกว่าแรงเสียดทาน รถจึงออกตัวได้ · แรงลัพธ์ตอนเริ่ม ΣF = ${F2(F0)} − ${F3(fr)} = <b>${F3(F0 - fr)} N</b>` : '<span class="bad">น้อยกว่าแรงเสียดทาน รถจึงไม่ออกตัว</span>'}`,
-      `<b>ตัวแปรที่เลือก</b> ลูกโป่ง${sizeNames[S.size]} ${S.nb} ลูก · หลอด${NOZ[S.noz].n} (แรง ×${NOZ[S.noz].f} พ่นนาน ×${NOZ[S.noz].t}) · ${FLOORS[S.floor].n} (μ = ${mu()})`,
+      `<b>ตัวแปรที่เลือก</b> ลูกโป่ง${sizeNames[S.size]} 1 ลูก · หลอด${NOZ[S.noz].n} (แรง ×${NOZ[S.noz].f} พ่นนาน ×${NOZ[S.noz].t}) · ${FLOORS[S.floor].n} (μ = ${mu()})`,
       `<b>ขั้น 3</b> ความเร่งตอนเริ่ม a = ΣF ÷ m = ${F3(Math.max(0, F0 - fr))} ÷ ${F3(m)} = <b>${F2(Math.max(0, F0 - fr) / m)} m/s²</b>`];
     if (last && S.pMax > 0.0005) {
       L.push(`<b>ขั้น 4</b> ครั้งล่าสุด p สูงสุด = <b>${F3(S.pMax)} kg·m/s</b> → ความเร็วสูงสุด v = p ÷ m = ${F3(S.pMax)} ÷ ${F3(m)} = <b>${F2(S.pMax / m)} m/s</b>`);
@@ -2116,7 +2292,7 @@ const EXTRA_TABS = '';
 async function start3D() {
   $('start').style.display = 'none';
   try { await document.fonts.load('700 84px Sarabun'); } catch (e) {}
-  const V = KIT.make3D();
+  const V = KIT.make3D(); FX.view = V;
   const groups = [];
   BUILDERS().forEach((b, i) => {
     const g = V.anchor(); const root = new THREE.Group(); root.rotation.x = Math.PI / 2; g.add(root);
@@ -2141,9 +2317,9 @@ async function start3D() {
   const clock = new THREE.Clock();
   V.renderer.setAnimationLoop(() => {
     const raw = clock.getDelta(); KIT.tick(raw, V.renderer);
-    const dt = Math.min(raw, 0.05) * timeScale;
+    const dt = Math.min(raw, 0.05) * timeScale * fxStep(Math.min(raw, 0.05));
     for (const s of scenes) s.update(dt);
-    V.frame(); V.renderer.render(V.scene, V.camera); updateLabels(V.camera, V.renderer);
+    V.frame(); V.renderer.render(V.scene, V.camera); updateLabels(V.camera, V.renderer); fxAfterRender(V.renderer);
   });
 }
 
@@ -2207,9 +2383,9 @@ async function start() {
   const clock = new THREE.Clock();
   renderer.setAnimationLoop(() => {
     const raw = clock.getDelta(); KIT.tick(raw, renderer);
-    const dt = Math.min(raw, 0.05) * timeScale;
+    const dt = Math.min(raw, 0.05) * timeScale * fxStep(Math.min(raw, 0.05));
     for (const s of scenes) s.update(dt);
-    renderer.render(scene, camera); updateLabels(camera, renderer);
+    renderer.render(scene, camera); updateLabels(camera, renderer); fxAfterRender(renderer);
   });
   window.addEventListener('resize', () => { if (current >= 0) scenes[current].onShow(); });
 }
