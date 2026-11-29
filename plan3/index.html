@@ -211,6 +211,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
     padding: 0.14em 0.55em; border-radius: 0.6em; background: rgba(6,10,22,0.94); border: 1.5px solid rgba(255,255,255,0.35);
     box-shadow: 0 2px 6px rgba(0,0,0,0.55); text-shadow: 0 1px 0 #000; -webkit-font-smoothing: antialiased; letter-spacing: 0.01em;
     font-family: Sarabun, sans-serif; will-change: transform; }
+  @media (max-width: 379px) { #tools { left: 58px; gap: 4px; } #tools button { font-size: 13px; padding: 6px 8px; } #slowBtn { padding-left: 8px; padding-right: 8px; } }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
   .ar3 { display: block; max-width: 26em; text-decoration: none; color: #fff; background: rgba(255,217,26,0.12); border: 2px solid #ffd91a; border-radius: 14px; padding: 10px 14px; }
@@ -696,6 +697,168 @@ $('slowBtn').onclick = () => {
 ['pointerdown', 'touchend', 'click'].forEach((ev) => document.addEventListener(ev, () => Sound.init(), { passive: true, capture: true }));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) Sound.init(); });
 $('soundBtn').onclick = () => { Sound.init(); Sound.on = !Sound.on; $('soundBtn').textContent = Sound.on ? '🔊' : '🔇'; };
+
+// ================= ✨ ลูกเล่นว้าว =================
+// 🎬 มุมกล้องภาพยนตร์: ตอนชนจะสโลว์โมชัน + แสงวาบ + จอสั่น + กล้องโคจรรอบจุดชน (โหมด 3 มิติ)
+// 🗣️ พากย์ผล: อ่านข้อสรุปผลการทดลองออกเสียงอัตโนมัติ · 📸 ถ่ายภาพผล · 📋 คัดลอกตารางผล
+const FX = { cine: true, narr: false, scale: 1, t: -1, lastHit: -1e9, view: null, off0: null, shot: false };
+try { FX.cine = localStorage.getItem('fxCine') !== '0'; FX.narr = localStorage.getItem('fxNarr') === '1'; } catch (e) {}
+(function fxUI() {
+  const st = document.createElement('style');
+  st.textContent = `
+  #fxMenu { position: fixed; z-index: 35; left: 12px; top: calc(env(safe-area-inset-top, 0px) + 98px); display: none; flex-direction: column; gap: 6px;
+    background: rgba(15,22,40,0.96); border: 2px solid #c084fc; border-radius: 16px; padding: 10px; width: min(300px, calc(100vw - 24px)); box-shadow: 0 8px 28px rgba(0,0,0,0.5); }
+  #fxMenu button { font: inherit; font-size: 15px; color: #fff; background: #26324f; border: 0; border-radius: 12px; padding: 10px 12px; text-align: left; cursor: pointer; }
+  #fxMenu button.on { background: #6d28d9; }
+  #fxMenu .t { font-size: 13px; color: #c4b5fd; padding: 0 4px; }
+  #fxBtn { border-color: #c084fc !important; }
+  #fxFlash { position: fixed; inset: 0; z-index: 11; pointer-events: none; opacity: 0;
+    background: radial-gradient(circle at 50% 42%, rgba(255,255,255,0.9), rgba(255,230,120,0.35) 30%, rgba(255,255,255,0) 65%); }
+  #fxFlash.go { animation: fxFl 0.45s ease-out; }
+  @keyframes fxFl { 0% { opacity: 0.95; } 100% { opacity: 0; } }
+  .fxShake #ar, .fxShake #lblLayer { animation: fxSh 0.4s; }
+  @keyframes fxSh { 0%,100% { transform: translate(0,0); } 20% { transform: translate(-7px,3px); } 40% { transform: translate(6px,-4px); } 60% { transform: translate(-4px,2px); } 80% { transform: translate(3px,-1px); } }
+  #fxBars::before, #fxBars::after { content: ''; position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 11; transition: height 0.3s; }
+  #fxBars::before { top: 0; } #fxBars::after { bottom: 0; }
+  #fxBars.on::before, #fxBars.on::after { height: 7vh; }
+  #fxSlowTag { position: fixed; z-index: 12; left: 50%; bottom: calc(44vh + 14px); transform: translateX(-50%); font-weight: 800; font-size: 22px; color: #ffd91a;
+    text-shadow: 0 2px 6px #000; letter-spacing: 0.08em; opacity: 0; transition: opacity 0.25s; pointer-events: none; }
+  #fxSlowTag.on { opacity: 1; }
+  #fxShot { position: fixed; inset: 0; z-index: 50; display: none; background: rgba(5,10,20,0.85); align-items: center; justify-content: center; flex-direction: column; gap: 10px; padding: 14px; }
+  #fxShot img { max-width: 100%; max-height: 68vh; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,0.6); -webkit-touch-callout: default; }
+  #fxShot .row2 { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  #fxShot button, #fxShot a { font: inherit; font-size: 16px; color: #fff; background: #2563eb; border: 0; border-radius: 12px; padding: 10px 16px; text-decoration: none; cursor: pointer; }
+  #fxShot .muted { color: #cbd5e1; font-size: 14px; text-align: center; }`;
+  document.head.appendChild(st);
+  const fl = document.createElement('div'); fl.id = 'fxFlash'; document.body.appendChild(fl);
+  const bars = document.createElement('div'); bars.id = 'fxBars'; document.body.appendChild(bars);
+  const tag = document.createElement('div'); tag.id = 'fxSlowTag'; tag.textContent = 'S L O W  M O T I O N'; document.body.appendChild(tag);
+  const shot = document.createElement('div'); shot.id = 'fxShot'; document.body.appendChild(shot);
+  const menu = document.createElement('div'); menu.id = 'fxMenu'; document.body.appendChild(menu);
+  const btn = document.createElement('button'); btn.id = 'fxBtn'; btn.textContent = '✨'; btn.title = 'ลูกเล่นว้าว';
+  $('tools').appendChild(btn);
+  const paint = () => {
+    menu.innerHTML = `<div class="t">✨ ลูกเล่นว้าว</div>
+      <button id="fxCine" class="${FX.cine ? 'on' : ''}">🎬 มุมกล้องภาพยนตร์ตอนชน: ${FX.cine ? 'เปิด' : 'ปิด'}</button>
+      <button id="fxNarr" class="${FX.narr ? 'on' : ''}">🗣️ พากย์ผลการทดลองอัตโนมัติ: ${FX.narr ? 'เปิด' : 'ปิด'}</button>
+      <button id="fxSnap">📸 ถ่ายภาพผลการทดลอง (ไว้แปะใบกิจกรรม/นำเสนอ)</button>
+      <button id="fxCopy">📋 คัดลอกตารางผล (วางใน Excel / Google Sheets)</button>`;
+    $('fxCine').onclick = () => { FX.cine = !FX.cine; try { localStorage.setItem('fxCine', FX.cine ? '1' : '0'); } catch (e) {} paint(); };
+    $('fxNarr').onclick = () => { FX.narr = !FX.narr; try { localStorage.setItem('fxNarr', FX.narr ? '1' : '0'); } catch (e) {} paint(); if (FX.narr) KIT.speak('เปิดการพากย์ผลแล้ว', true); };
+    $('fxSnap').onclick = () => { menu.style.display = 'none'; FX.shot = true; };
+    $('fxCopy').onclick = () => { menu.style.display = 'none'; fxCopy(); };
+  };
+  btn.onclick = (e) => { e.stopPropagation(); paint(); menu.style.display = menu.style.display === 'flex' ? 'none' : 'flex'; };
+  document.addEventListener('pointerdown', (e) => { if (menu.style.display === 'flex' && !menu.contains(e.target) && e.target !== btn) menu.style.display = 'none'; });
+  // 🗣️ พากย์ผล: ฟังข้อความสรุปผลที่เปลี่ยนไปในแผงควบคุม
+  let narrT = 0;
+  const watch = document.querySelectorAll('#panel .msg, #c1Pred, #e2Pred, #objQ, #qFeed');
+  const mo = new MutationObserver((list) => {
+    if (!FX.narr) return;
+    const el = list[list.length - 1].target.nodeType === 1 ? list[list.length - 1].target : list[list.length - 1].target.parentElement;
+    const box = el && el.closest('.msg, #c1Pred, #e2Pred, #objQ, #qFeed'); if (!box || !box.offsetParent) return;
+    const txt = box.innerText.trim(); if (!txt || txt === box._said) return;
+    clearTimeout(narrT); narrT = setTimeout(() => { box._said = txt; KIT.speak(txt.replace(/^🤔\s*/, ''), true); }, 700);
+  });
+  watch.forEach((w) => mo.observe(w, { childList: true, characterData: true, subtree: true }));
+})();
+// เวลาในฉาก: ช้าลงตอนชน แล้วค่อย ๆ กลับมาปกติ
+function fxStep(raw) {
+  if (FX.t < 0) return 1;
+  FX.t += raw;
+  const T = 1.5, R = 0.5;   // ช้า 1.5 วินาที แล้วค่อย ๆ เร็วขึ้นใน 0.5 วินาที
+  FX.scale = FX.t < T ? 0.18 : FX.t < T + R ? 0.18 + 0.82 * (FX.t - T) / R : 1;
+  const V = FX.view;
+  if (V && FX.off0) {   // กล้องโคจรรอบจุดชนแล้วกลับที่เดิม
+    const k = Math.min(1, FX.t / (T + R)), a = 0.55 * Math.sin(Math.PI * k), z = 1 - 0.18 * Math.sin(Math.PI * k);
+    const o = FX.off0.clone().multiplyScalar(z).applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
+    V.camera.position.copy(V.controls.target).add(o);
+  }
+  if (FX.t >= T + R) { FX.t = -1; FX.scale = 1; FX.off0 = null; $('fxBars').classList.remove('on'); $('fxSlowTag').classList.remove('on'); }
+  return FX.scale;
+}
+function fxImpact(hard) {
+  if (!FX.cine) return;
+  const now = performance.now();
+  const fl = $('fxFlash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+  if (hard) { document.documentElement.classList.remove('fxShake'); void document.documentElement.offsetWidth; document.documentElement.classList.add('fxShake'); setTimeout(() => document.documentElement.classList.remove('fxShake'), 450); }
+  if (now - FX.lastHit < 4000 || FX.t >= 0) return;   // สโลว์โมชันไม่ถี่เกินไป
+  FX.lastHit = now; FX.t = 0;
+  $('fxBars').classList.add('on'); $('fxSlowTag').classList.add('on');
+  if (FX.view) FX.off0 = FX.view.camera.position.clone().sub(FX.view.controls.target);
+}
+{ const _thud = Sound.thud.bind(Sound); Sound.thud = (hard) => { _thud(hard); try { fxImpact(hard); } catch (e) {} }; }
+document.addEventListener('pointerdown', (e) => { if (FX.off0 && e.target.tagName === 'CANVAS') FX.off0 = null; }, true);   // ผู้ใช้หมุนเองระหว่างโคจร = หยุดโคจร
+// 📋 คัดลอกตารางผลของฉากที่เปิดอยู่
+function fxCopy() {
+  const tabs = [...document.querySelectorAll('#panel table')].filter((t) => t.offsetParent && t.rows.length > 1);
+  if (!tabs.length) { KIT.toast('ยังไม่มีตารางผลในฉากนี้ ลองทำการทดลองก่อนนะ'); return; }
+  const txt = tabs.map((t) => [...t.rows].map((r) => [...r.cells].map((c) => c.innerText.replace(/\s+/g, ' ').trim()).join('\t')).join('\n')).join('\n\n');
+  const done = () => KIT.toast('📋 คัดลอกตารางแล้ว นำไปวางใน Excel, Google Sheets หรือ LINE ได้เลย');
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, () => fallback());
+  else fallback();
+  function fallback() { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) {} ta.remove(); }
+}
+// 📸 ถ่ายภาพ: เรียกหลังวาดภาพในเฟรมเดียวกัน (ภาพจาก WebGL ยังอยู่ครบ)
+function fxAfterRender(renderer) {
+  if (!FX.shot) return;
+  FX.shot = false;
+  try {
+    const W = innerWidth, H = innerHeight, p = $('panel');
+    let R = { x: 0, y: 92, w: W, h: H - 92 };
+    if (p && getComputedStyle(p).display !== 'none') { const pr = p.getBoundingClientRect(); if (pr.height >= H * 0.85 && pr.left > W * 0.3) R.w = pr.left; else R.h = Math.max(160, pr.top - R.y); }
+    const s = 2, head = 62;
+    const title = ($('panelTitle') && $('panelTitle').textContent) || document.title;
+    let res = '';
+    const act = [...document.querySelectorAll('#panel .msg, #panel .info')].filter((e) => e.offsetParent && e.innerText.trim());
+    if (act.length) res = (act.find((e) => e.classList.contains('msg')) || act[0]).innerText.trim().replace(/\n+/g, ' · ');
+    const g0 = document.createElement('canvas').getContext('2d'); g0.font = '600 15px Sarabun, sans-serif';
+    const lines = []; let cur = '';
+    for (const w of res.split(' ')) { if (g0.measureText(cur + ' ' + w).width > R.w - 28) { lines.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; if (lines.length >= 4) break; }
+    if (cur && lines.length < 4) lines.push(cur);
+    const foot = 30 + lines.length * 21;
+    const c = document.createElement('canvas'); c.width = R.w * s; c.height = (head + R.h + foot) * s;
+    const g = c.getContext('2d'); g.scale(s, s);
+    g.fillStyle = '#0f1628'; g.fillRect(0, 0, R.w, head + R.h + foot);
+    const vid = document.querySelector('#ar video');
+    if (vid && vid.readyState >= 2) { const vr = vid.getBoundingClientRect(); g.drawImage(vid, vr.left - R.x, vr.top - R.y + head, vr.width, vr.height); }
+    const cr = renderer.domElement.getBoundingClientRect();
+    g.save(); g.beginPath(); g.rect(0, head, R.w, R.h); g.clip();
+    g.drawImage(renderer.domElement, cr.left - R.x, cr.top - R.y + head, cr.width, cr.height);
+    document.querySelectorAll('#lblLayer .lbl').forEach((el) => {
+      if (el.style.display === 'none') return;
+      const b = el.getBoundingClientRect(), cs = getComputedStyle(el);
+      const x = b.left - R.x, y = b.top - R.y + head;
+      g.fillStyle = 'rgba(6,10,22,0.94)'; g.beginPath(); g.roundRect(x, y, b.width, b.height, b.height * 0.4); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 1.5; g.stroke();
+      g.fillStyle = cs.color; g.font = `700 ${cs.fontSize} Sarabun, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(el.textContent, x + b.width / 2, y + b.height / 2 + 1);
+    });
+    g.restore();
+    const grd = g.createLinearGradient(0, 0, R.w, 0); grd.addColorStop(0, '#1d4ed8'); grd.addColorStop(1, '#7c3aed');
+    g.fillStyle = grd; g.fillRect(0, 0, R.w, head);
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.font = '700 19px Sarabun, sans-serif'; g.fillText(title, 14, 27);
+    const d = new Date(), two = (n) => String(n).padStart(2, '0');
+    g.font = '14px Sarabun, sans-serif'; g.fillStyle = '#dbeafe';
+    g.fillText(`STEM-AR ฟิสิกส์ ม.4 · ${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear() + 543} ${two(d.getHours())}:${two(d.getMinutes())}`, 14, 50);
+    g.fillStyle = '#1a2338'; g.fillRect(0, head + R.h, R.w, foot);
+    g.fillStyle = '#ffd91a'; g.font = '700 14px Sarabun, sans-serif'; g.fillText('ผลการทดลอง', 14, head + R.h + 20);
+    g.fillStyle = '#e2e8f0'; g.font = '600 15px Sarabun, sans-serif';
+    lines.forEach((l, i) => g.fillText(l, 14, head + R.h + 40 + i * 21));
+    const url = c.toDataURL('image/png');
+    const box = $('fxShot');
+    box.innerHTML = `<img alt="ภาพผลการทดลอง" src="${url}"><div class="muted">iPhone: กดค้างที่ภาพ แล้วเลือก “บันทึกลงในรูปภาพ” · Android: กดปุ่มบันทึก</div>
+      <div class="row2"><button id="fxShare">📤 แชร์ / บันทึก</button><a id="fxDl" download="ผลการทดลอง_AR.png" href="${url}">⬇️ ดาวน์โหลด</a><button id="fxClose" style="background:#475569">ปิด</button></div>`;
+    box.style.display = 'flex'; Sound.init(); Sound.pop();
+    $('fxClose').onclick = () => { box.style.display = 'none'; };
+    $('fxShare').onclick = async () => {
+      try { const blob = await (await fetch(url)).blob(), file = new File([blob], 'ผลการทดลอง_AR.png', { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: title }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+      $('fxDl').click();
+    };
+  } catch (e) { KIT.toast('ถ่ายภาพไม่สำเร็จ ลองใหม่อีกครั้ง'); }
+}
 
 // ---------- ทดลองซ้ำ 3 ครั้งแล้วหาค่าเฉลี่ย ----------
 // ผลแต่ละครั้งแกว่งเล็กน้อยแบบสุ่ม (ประมาณ ±pct) เหมือนการทดลองจริง เช่น แรงผลักรถแต่ละครั้งไม่เท่ากันเป๊ะ
@@ -1729,7 +1892,7 @@ let onModeChange = null;
 async function start3D() {
   $('start').style.display = 'none';
   try { await document.fonts.load('700 84px Sarabun'); } catch (e) {}
-  const V = KIT.make3D();
+  const V = KIT.make3D(); FX.view = V;
   const anchor = V.anchor();
   const base = new THREE.Group(); base.rotation.x = Math.PI / 2; anchor.add(base);
   const builders = [buildAR1, buildAR2, buildAR3, buildAR4, buildAR5, buildAR6];
@@ -1746,9 +1909,9 @@ async function start3D() {
   const clock = new THREE.Clock();
   V.renderer.setAnimationLoop(() => {
     const raw = clock.getDelta(); KIT.tick(raw, V.renderer);
-    const dt = Math.min(raw, 0.05) * timeScale;
+    const dt = Math.min(raw, 0.05) * timeScale * fxStep(Math.min(raw, 0.05));
     scenes[current].update(dt);
-    V.frame(); V.renderer.render(V.scene, V.camera); updateLabels(V.camera, V.renderer);
+    V.frame(); V.renderer.render(V.scene, V.camera); updateLabels(V.camera, V.renderer); fxAfterRender(V.renderer);
   });
 }
 
@@ -2134,9 +2297,9 @@ async function start() {
   const clock = new THREE.Clock();
   renderer.setAnimationLoop(() => {
     const raw = clock.getDelta(); KIT.tick(raw, renderer);
-    const dt = Math.min(raw, 0.05) * timeScale;
+    const dt = Math.min(raw, 0.05) * timeScale * fxStep(Math.min(raw, 0.05));
     scenes[current].update(dt);
-    renderer.render(scene, camera); updateLabels(camera, renderer);
+    renderer.render(scene, camera); updateLabels(camera, renderer); fxAfterRender(renderer);
   });
   window.addEventListener('resize', () => scenes[current] && scenes[current].onShow());
 }
