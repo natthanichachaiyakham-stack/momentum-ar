@@ -545,7 +545,8 @@ function updateLabels(camera, renderer) {
   // วัดขนาดป้าย (วัดใหม่เฉพาะเมื่อข้อความหรือขนาดเปลี่ยน)
   for (const v of vis) {
     if (!v.s.userData.shown) { v.el.style.display = 'block'; v.s.userData.shown = true; }
-    const mk = v.el.textContent + '|' + v.s.userData.fs + (v.s.userData.isDot ? 'd' : '');
+    // วัดขนาดใหม่เมื่อความยาวข้อความหรือขนาดตัวอักษรเปลี่ยน (ตัวเลขเปลี่ยนทุกเฟรมแต่ความกว้างแทบไม่เปลี่ยน จึงไม่ต้องวัดทุกเฟรม)
+    const mk = v.el.textContent.length + '|' + v.s.userData.fs + (v.s.userData.isDot ? 'd' : '');
     if (v.s.userData.mk !== mk) {
       v.s.userData.mk = mk; let w = v.el.scrollWidth;
       if (w > VW - 12) { const fs2 = Math.max(12, Math.floor(v.s.userData.fs * (VW - 16) / w)); v.el.style.fontSize = fs2 + 'px'; }
@@ -575,7 +576,7 @@ class Graph {
     Object.assign(this, { c: canvas, tMax, pMax, pMin, pStep, tStep, fmt, tFmt, maxSeries, yLabel, xLabel });
     this.series = [];
     this._dirty = true;
-    try { new ResizeObserver(() => { this._dirty = true; this.draw(); }).observe(canvas); } catch (e) {}
+    try { new ResizeObserver((en) => { const r = en[0].contentRect; this._w = r.width; this._h = r.height; this._dirty = true; this.draw(); }).observe(canvas); } catch (e) {}
   }
   add(color, label, fill) { const s = { color, label, fill, pts: [], tag: null }; this.series.push(s); if (this.series.length > this.maxSeries) this.series.shift(); return s; }
   clear() { this.series = []; this.draw(); }
@@ -583,7 +584,8 @@ class Graph {
     // วาดใหม่เฉพาะเมื่อข้อมูลเปลี่ยน (ประหยัดแรงเครื่อง ภาพลื่นขึ้น)
     const key = [this.pMax, this.pMin, this.tMax, this.pStep, this.tStep, this.series.length].join(',') + '|' + this.series.map((q) => q.pts.length + ':' + (q.pts.length ? q.pts[q.pts.length - 1].join(',') : '') + ':' + (q.tag ? q.tag.text : '') + q.color).join(';');
     if (!this._dirty && key === this._key) return;
-    const c = this.c, w = c.clientWidth, h = c.clientHeight;
+    // ใช้ขนาดที่จำไว้จาก ResizeObserver ไม่ต้องถามขนาดจากหน้าเว็บทุกครั้ง (ลดการคำนวณผังหน้าใหม่)
+    const c = this.c, w = this._w !== undefined ? this._w : c.clientWidth, h = this._h !== undefined ? this._h : c.clientHeight;
     if (!w) return;
     this._key = key; this._dirty = false;
     const dpr = window.devicePixelRatio || 1;
@@ -781,6 +783,12 @@ try { FX.cine = localStorage.getItem('fxCine') !== '0'; FX.narr = localStorage.g
   #fxMenu button.on { background: #6d28d9; }
   #fxMenu .t { font-size: 13px; color: #c4b5fd; padding: 0 4px; }
   #fxBtn { border-color: #c084fc !important; }
+  #fxTitle { position: fixed; z-index: 14; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 104px); transform: translate(-50%, 10px) scale(0.96); opacity: 0; pointer-events: none;
+    font-weight: 800; font-size: 19px; color: #fff; text-align: center; padding: 8px 18px; border-radius: 16px; max-width: 86vw;
+    background: linear-gradient(90deg, rgba(37,99,235,0.85), rgba(124,58,237,0.85)); box-shadow: 0 8px 30px rgba(0,0,0,0.45); transition: opacity 0.35s, transform 0.45s cubic-bezier(.2,.9,.25,1.1); }
+  #fxTitle.on { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  @media (orientation: landscape) and (min-aspect-ratio: 5/4) { #fxTitle { left: calc((100% - min(46vw, 440px)) / 2); } }
+  #panel .info, #panel .msg, #panel table { contain: content; }
   #fxFlash { position: fixed; inset: 0; z-index: 11; pointer-events: none; opacity: 0;
     background: radial-gradient(circle at 50% 42%, rgba(255,255,255,0.9), rgba(255,230,120,0.35) 30%, rgba(255,255,255,0) 65%); }
   #fxFlash.go { animation: fxFl 0.45s ease-out; }
@@ -800,6 +808,15 @@ try { FX.cine = localStorage.getItem('fxCine') !== '0'; FX.narr = localStorage.g
   #fxShot .muted { color: #cbd5e1; font-size: 14px; text-align: center; }`;
   document.head.appendChild(st);
   const fl = document.createElement('div'); fl.id = 'fxFlash'; document.body.appendChild(fl);
+  // ป้ายชื่อฉากลอยขึ้นตอนเปลี่ยนฉาก (หายเองใน 1.4 วินาที)
+  const tc = document.createElement('div'); tc.id = 'fxTitle'; document.body.appendChild(tc);
+  let tcT = 0, tcLast = '';
+  new MutationObserver(() => {
+    const t = ($('panelTitle') && $('panelTitle').textContent.trim()) || '';
+    if (!t || t === tcLast || $('panel').style.display === 'none' || getComputedStyle($('panel')).display === 'none') return;
+    tcLast = t; tc.textContent = t; tc.classList.remove('on'); void tc.offsetWidth; tc.classList.add('on');
+    clearTimeout(tcT); tcT = setTimeout(() => tc.classList.remove('on'), 1400);
+  }).observe($('panelTitle'), { childList: true, characterData: true, subtree: true });
   const bars = document.createElement('div'); bars.id = 'fxBars'; document.body.appendChild(bars);
   const tag = document.createElement('div'); tag.id = 'fxSlowTag'; tag.textContent = 'SLOW MOTION'; document.body.appendChild(tag);
   const shot = document.createElement('div'); shot.id = 'fxShot'; document.body.appendChild(shot);
@@ -2321,7 +2338,11 @@ const KIT = (() => {
       const { d, target, dir } = best;
       const p1 = target.clone().addScaledVector(dir, d);
       if (!reduceMotion && flyOK && camera.position.lengthSq() > 0) fly = { t0: performance.now(), d: 650, p0: camera.position.clone(), p1, t0v: controls.target.clone(), t1: target.clone() };   // กล้องค่อย ๆ บินไปมุมใหม่
-      else { controls.target.copy(target); camera.position.copy(p1); }
+      else if (!reduceMotion && !flyOK) {   // เปิดครั้งแรก: กล้องบินโฉบเข้าหาฉากแบบหนัง
+        const p0 = target.clone().add(p1.clone().sub(target).multiplyScalar(2.8).applyAxisAngle(new THREE.Vector3(0, 1, 0), 1.1)); p0.y += 0.6;
+        camera.position.copy(p0); controls.target.copy(target);
+        fly = { t0: performance.now(), d: 1500, p0, p1, t0v: target.clone(), t1: target.clone() };
+      } else { controls.target.copy(target); camera.position.copy(p1); }
       flyOK = true;
       controls.maxDistance = Math.max(7, d * 2.5);
       lastKey = ''; controls.update();
