@@ -219,6 +219,12 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
   #panel .body { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   #lblLayer { contain: strict; } #lblLayer .lbl { contain: layout style; }
   #ar canvas { touch-action: none; }
+  .scene.on { animation: scIn 0.32s cubic-bezier(.2,.8,.2,1); }
+  @keyframes scIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  #sheet.on .card { animation: shUp 0.34s cubic-bezier(.2,.9,.25,1.05); }
+  @keyframes shUp { from { transform: translateY(40px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+  #fxMenu { animation: shUp 0.22s ease-out; }
+  @media (prefers-reduced-motion: reduce) { .scene.on, #sheet.on .card, #fxMenu { animation: none; } }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -436,7 +442,7 @@ function makeLabel(color = '#ffffff', width = 0.55) {
   };
   return s;
 }
-const _lv = new THREE.Vector3(), _lu = new THREE.Vector3(), _lw = new THREE.Vector3();
+const _lv = new THREE.Vector3(), _lu = new THREE.Vector3(), _lw = new THREE.Vector3(), _lt = new THREE.Vector3();
 function onStage(o) { while (o) { if (!o.visible) return false; if (o.isScene) return true; o = o.parent; } return false; }
 // เรียกทุกเฟรมหลังวาดภาพ: วางป้าย HTML ให้ตรงตำแหน่งวัตถุบนจอ ขนาดตัวอักษรตามระยะ (อ่านได้เสมออย่างน้อย 12px)
 function updateLabels(camera, renderer) {
@@ -453,7 +459,7 @@ function updateLabels(camera, renderer) {
     let ok = onStage(s);
     if (ok) {
       s.getWorldPosition(_lv); s.getWorldScale(_lw);
-      const top = _lv.clone().addScaledVector(_lu, Math.abs(_lw.y));
+      const top = _lt.copy(_lv).addScaledVector(_lu, Math.abs(_lw.y));
       _lv.project(camera); top.project(camera);
       ok = _lv.z <= 1 && _lv.z >= -1;
       if (ok) {
@@ -2169,13 +2175,34 @@ const KIT = (() => {
   function afterStart() { $('tools').style.display = 'flex'; }
 
   // ---------- โหมด 3 มิติ (ไม่ใช้กล้อง) ----------
+  const reduceMotion = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })();
+  // ฉากเด้งเข้าแบบนุ่มนวล (สเกล 0.8 → 1 แบบเด้งนิด ๆ)
+  function pop(obj) {
+    if (!obj || reduceMotion) return;
+    const t0 = performance.now(), d = 520;
+    const f = (now) => { const k = Math.min(1, (now - t0) / d), c = 1.70158, e = 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2);
+      obj.scale.setScalar(0.8 + 0.2 * e); if (k < 1) requestAnimationFrame(f); else obj.scale.setScalar(1); };
+    requestAnimationFrame(f);
+  }
   function make3D() {
     const renderer = new THREE.WebGLRenderer({ antialias: !lite, powerPreference: 'high-performance' });
     renderer.setPixelRatio(pixelRatio()); renderer.setSize(innerWidth, innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.domElement.style.touchAction = 'none';
     $('ar').appendChild(renderer.domElement);
-    const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1a2440);
+    const scene = new THREE.Scene();
+    { // ฉากหลังไล่สีน้ำเงิน–ม่วงแบบนุ่ม ๆ (วาดครั้งเดียว ไม่กินแรงเครื่อง)
+      const cv = document.createElement('canvas'); cv.width = 4; cv.height = 256; const g = cv.getContext('2d');
+      const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#2b1d5c'); gr.addColorStop(0.45, '#1c2a55'); gr.addColorStop(1, '#0d1428');
+      g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+      const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; scene.background = tx;
+    }
+    // ละอองแสงลอยช้า ๆ รอบฉาก (160 จุด)
+    const dustN = reduceMotion ? 0 : 160, dustPos = new Float32Array(dustN * 3), dustSp = new Float32Array(dustN);
+    for (let i = 0; i < dustN; i++) { dustPos[i * 3] = (Math.random() - 0.5) * 6; dustPos[i * 3 + 1] = Math.random() * 2.2; dustPos[i * 3 + 2] = (Math.random() - 0.5) * 6; dustSp[i] = 0.02 + Math.random() * 0.05; }
+    const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xbfd7ff, size: 0.018, transparent: true, opacity: 0.55, depthWrite: false }));
+    dust.userData.noFit = true; scene.add(dust);
     scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6));
     const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(0.5, 1, 1); scene.add(sun);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.MeshStandardMaterial({ color: 0x26324f, roughness: 0.95 }));
@@ -2191,7 +2218,7 @@ const KIT = (() => {
       return g;
     }
     let W = innerWidth, H = innerHeight, lastKey = '', lastObj = null, touched = false, refitT = 0;
-    renderer.domElement.addEventListener('pointerdown', () => { touched = true; });
+    renderer.domElement.addEventListener('pointerdown', () => { touched = true; fly = null; });
     // พื้นที่ว่างบนจอที่ไม่ถูกแถบปุ่มและแผงควบคุมบัง
     function freeRect() {
       let l = 6, t = 100, r = W - 6, b = H - 6;
@@ -2220,11 +2247,13 @@ const KIT = (() => {
       if (!pts.length) pts.push(new THREE.Vector3(-0.5, 0, -0.4), new THREE.Vector3(0.5, 0.5, 0.4));
       return pts;
     }
+    let fly = null, flyOK = false;
     window.refit3D = () => { if (lastObj) requestAnimationFrame(() => fit(lastObj)); };
     function fit(obj) {
       lastObj = obj; touched = false;
       const R = freeRect();
-      const pts = corners(obj);
+      const sc0 = obj.scale.clone(); obj.scale.set(1, 1, 1);   // วัดขนาดจริง (ไม่นับตอนกำลังเด้งเข้าฉาก)
+      const pts = corners(obj); obj.scale.copy(sc0); obj.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromPoints(pts);
       const tv = Math.tan(camera.fov * Math.PI / 360), th = tv * W / H;
       const tx = th * (R.r - R.l) / W * 0.96, ty = tv * (R.b - R.t) / H * 0.96;
@@ -2261,7 +2290,10 @@ const KIT = (() => {
       const alt = solve(new THREE.Vector3(0.55, 0.65, 1).normalize());
       if (alt.d < best.d * 0.8) best = alt;
       const { d, target, dir } = best;
-      controls.target.copy(target); camera.position.copy(target).addScaledVector(dir, d);
+      const p1 = target.clone().addScaledVector(dir, d);
+      if (!reduceMotion && flyOK && camera.position.lengthSq() > 0) fly = { t0: performance.now(), d: 650, p0: camera.position.clone(), p1, t0v: controls.target.clone(), t1: target.clone() };   // กล้องค่อย ๆ บินไปมุมใหม่
+      else { controls.target.copy(target); camera.position.copy(p1); }
+      flyOK = true;
       controls.maxDistance = Math.max(7, d * 2.5);
       lastKey = ''; controls.update();
     }
@@ -2279,11 +2311,16 @@ const KIT = (() => {
       touched = true;
       const off = camera.position.clone().sub(controls.target).multiplyScalar(k);
       if (off.length() < controls.minDistance || off.length() > controls.maxDistance) return;
-      camera.position.copy(controls.target).add(off); controls.update();
+      fly = { t0: performance.now(), d: 280, p0: camera.position.clone(), p1: controls.target.clone().add(off), t0v: controls.target.clone(), t1: controls.target.clone() };
     });
     let Rc = null, Rt = 0;
+    let lastNow = performance.now();
     function frame() {
-      const now = performance.now();
+      const now = performance.now(), fdt = Math.min(0.05, (now - lastNow) / 1000); lastNow = now;
+      for (let i = 0; i < dustN; i++) { dustPos[i * 3 + 1] += dustSp[i] * fdt; if (dustPos[i * 3 + 1] > 2.2) dustPos[i * 3 + 1] = 0; }
+      if (dustN) dustGeo.attributes.position.needsUpdate = true;
+      if (fly) { const k = Math.min(1, (now - fly.t0) / fly.d), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+        camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0v, fly.t1, e); if (k >= 1) fly = null; }
       if (!Rc || now - Rt > 300) { Rc = freeRect(); Rt = now; }
       const R = Rc, key = [R.l, R.t, R.r, R.b, W, H].map(Math.round).join(',');
       if (key !== lastKey) {
@@ -2305,7 +2342,7 @@ const KIT = (() => {
     window.addEventListener('load', () => { navigator.serviceWorker.register(path, { scope }).catch(() => {}); });
   }
 
-  return { inApp, isIOS, isAndroid, camOK, get lite() { return lite; }, toast, tick, applyLite, speak, stopSpeak, sayable, openSheet, setupStart, camFailed, afterStart, make3D, registerSW };
+  return { inApp, isIOS, isAndroid, camOK, get lite() { return lite; }, toast, tick, applyLite, speak, stopSpeak, sayable, openSheet, setupStart, camFailed, afterStart, make3D, registerSW, pop };
 })();
 window.__sayable = KIT.sayable;   // ใช้ทดสอบการอ่านสมการ
 
@@ -2329,6 +2366,7 @@ async function start3D() {
   V.renderer.domElement.addEventListener('pointerdown', () => { touched = true; });
   function sel(i) {
     groups.forEach((g, k) => { g.visible = k === i; });
+    KIT.pop(groups[i]);
     tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.i === i));
     showPanel(i); touched = false;
     requestAnimationFrame(() => V.fit(groups[i]));
@@ -2380,6 +2418,7 @@ async function start() {
     anchor.group.add(root);
     scenes[i] = builders[i](root);
     anchor.onTargetFound = () => {
+      KIT.pop(root);
       $('chip').classList.add('found');
       $('chipText').textContent = SCENE_NAMES[i];
       if (current !== i) showPanel(i);
