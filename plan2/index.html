@@ -363,7 +363,11 @@ const N = (x) => Math.round(x).toLocaleString('en-US');
 const F1 = (x) => x.toFixed(1), F2 = (x) => x.toFixed(2), F3 = (x) => x.toFixed(3);
 
 // ---------- ตัวช่วยสร้างวัตถุ 3 มิติ ----------
-function mat(color, opts = {}) { return new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...opts }); }
+// วัสดุแบบเบาเครื่อง (คำนวณแสงน้อยกว่าแบบ PBR ราว 2–3 เท่า) แต่ยังเงาตามค่าความหยาบเดิม
+function mat(color, opts = {}) {
+  const { roughness = 0.6, metalness, envMapIntensity, ...rest } = opts;
+  return new THREE.MeshPhongMaterial({ color, shininess: Math.round((1 - roughness) * 90) + 4, specular: 0x262626, ...rest });
+}
 
 function makeArrow(color) {
   const g = new THREE.Group();
@@ -2021,8 +2025,8 @@ const KIT = (() => {
     requestAnimationFrame(f);
   }
   function make3D() {
-    const renderer = new THREE.WebGLRenderer({ antialias: !lite, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(pixelRatio()); renderer.setSize(innerWidth, innerHeight);
+    const renderer = new THREE.WebGLRenderer({ antialias: !lite && (window.devicePixelRatio || 1) < 2, powerPreference: 'high-performance', stencil: false });
+    renderer.setPixelRatio(Math.min(pixelRatio(), 1.5)); renderer.setSize(innerWidth, innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.domElement.style.touchAction = 'none';
     $('ar').appendChild(renderer.domElement);
@@ -2041,7 +2045,7 @@ const KIT = (() => {
     dust.userData.noFit = true; scene.add(dust);
     scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6));
     const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(0.5, 1, 1); scene.add(sun);
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.MeshStandardMaterial({ color: 0x26324f, roughness: 0.95 }));
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.MeshLambertMaterial({ color: 0x26324f }));
     floor.rotation.x = -Math.PI / 2; floor.position.y = -0.004; scene.add(floor);
     const grid = new THREE.GridHelper(8, 40, 0x3d4d75, 0x2e3a5c); grid.position.y = -0.003; scene.add(grid);
     const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.01, 100);
@@ -2050,7 +2054,7 @@ const KIT = (() => {
     // กลุ่มแทน "บัตร marker" ที่วางราบบนโต๊ะ (แกน z ของบัตรชี้ขึ้น เหมือนใน AR)
     function anchor(paper = true) {
       const g = new THREE.Group(); g.rotation.x = -Math.PI / 2; scene.add(g);
-      if (paper) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.72), new THREE.MeshStandardMaterial({ color: 0xf3efe4, roughness: 1 })); p.position.z = -0.002; g.add(p); }
+      if (paper) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.72), new THREE.MeshLambertMaterial({ color: 0xf3efe4 })); p.position.z = -0.002; g.add(p); }
       return g;
     }
     let W = innerWidth, H = innerHeight, lastKey = '', lastObj = null, touched = false, refitT = 0;
@@ -2216,6 +2220,8 @@ async function start3D() {
   tabs.style.display = 'flex';
   $('slowBtn').style.display = 'block'; $('soundBtn').style.display = 'block';
   KIT.afterStart();
+  try { groups.forEach((g) => g.visible = true); V.renderer.compile(V.scene, V.camera); } catch (e) {}   // เตรียมภาพทุกฉากไว้ก่อน เปลี่ยนฉากแล้วไม่สะดุด
+  groups.forEach((g) => g.visible = false);
   sel(0);
   const clock = new THREE.Clock();
   V.renderer.setAnimationLoop(() => {
@@ -2241,6 +2247,8 @@ async function start() {
     imageTargetSrc: './targets.mind',
     maxTrack: 1,
     uiScanning: 'no',
+    filterMinCF: 0.0001, filterBeta: 0.001,   // ลดการสั่นของภาพ 3 มิติบนบัตร
+    warmupTolerance: 3, missTolerance: 10,     // เจอเร็ว และไม่กะพริบหายเมื่อหลุดเป้าแวบเดียว
     filterMinCF: 0.0001,
     filterBeta: 0.001,
   });
