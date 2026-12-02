@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>การดลและการอนุรักษ์โมเมนตัม: การชนและไข่ตก</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1a2b);--ink:light-dark(#13233d,#eef2f8);--soft:light-dark(#eef3fa,#1a2940);--acc:#ff7a1a;--mut:light-dark(#4f5f78,#a9b6ca)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Sukhumvit Set","Thonburi",Sarabun,system-ui,sans-serif}
+main{max-width:960px;margin:0 auto;padding:clamp(16px,4vw,40px) max(4vw,14px)}
+.k{color:var(--acc);font-weight:700;margin:0}
+h1{font-size:clamp(22px,5vw,34px);line-height:1.2;margin:2px 0 14px;text-wrap:balance}
+.box{position:relative}
+video{width:100%;aspect-ratio:1280/800;background:#000;border-radius:12px;display:block}
+#go{position:absolute;inset:0;margin:auto;width:max-content;max-width:90%;height:max-content;min-height:52px;padding:10px 20px;border:0;border-radius:30px;background:var(--acc);color:#fff;font:inherit;font-size:clamp(16px,4.4vw,20px);font-weight:700;box-shadow:0 6px 20px #0006;cursor:pointer}
+#go:focus-visible,.row button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+.row button{min-height:44px;padding:0 16px;border-radius:22px;border:0;background:var(--soft);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+#cap{min-height:3.2em;margin:0 0 8px;padding:10px 14px;border-radius:10px;background:var(--soft)}
+#msg{color:var(--mut);font-size:15px;margin:0}
+a{color:var(--acc);font-weight:700}
+.nav{display:flex;flex-wrap:wrap;gap:16px;margin-top:20px}
+.nav a{min-height:44px;display:inline-flex;align-items:center}
+</style>
+</head>
+<body>
+<main>
+<p class="k">คลิปสาธิตสื่อ AR · แผนที่ 2</p>
+<h1>การดลและการอนุรักษ์โมเมนตัม: การชนและไข่ตก</h1>
+<div class="box">
+<video id="v" src="AR_plan2.mp4" poster="poster2.jpg" playsinline preload="metadata" controls></video>
+<button id="go" type="button">▶ เล่นคลิปพร้อมเสียงบรรยาย</button>
+</div>
+<div class="row">
+<button id="vo" type="button" aria-pressed="true">🔊 เสียงบรรยาย: เปิด</button>
+<button id="rs" type="button">⟲ เริ่มใหม่</button>
+</div>
+<p id="cap" aria-live="polite">กดปุ่มเล่น แล้วเปิดเสียงโทรศัพท์ (ปิดโหมดเงียบ)</p>
+<p id="msg"></p>
+<div class="nav">
+<a href="https://natthanichachaiyakham-stack.github.io/momentum-ar/plan2/">เปิดสื่อ AR จริง →</a>
+<a href="./">ดูคลิปแผนอื่น</a>
+</div>
+</main>
+<script>
+{
+const CUES=[{"t": 1.88, "text": "สื่อ AR แผนการจัดการเรียนรู้ที่ 2 เรื่อง การดลและการอนุรักษ์โมเมนตัม คลิปนี้บันทึกจากสื่อจริงในโหมดสามมิติ"}, {"t": 12.4, "text": "AR 1 ห้องทดลองการชน รถสีฟ้าวิ่งเข้าชนรถสีส้มที่จอดอยู่ ให้นักเรียนทายผลก่อนกดเริ่มชน"}, {"t": 21.67, "text": "รถชนแล้วติดกันไป โมเมนตัมรวมก่อนชนเท่ากับหลังชน ลูกศรสีม่วงยาวเท่าเดิม รถคันหนึ่งได้โมเมนตัมเพิ่มเท่าไร อีกคันก็เสียไปเท่านั้น และแรงคู่ขณะชนมีขนาดเท่ากัน ทิศตรงข้าม"}, {"t": 37.06, "text": "AR 2 ไข่ตก เปรียบเทียบไข่ที่ตกลงพื้นแข็ง กับไข่ที่ตกลงบนวัสดุรองรับ จากความสูงสองเมตร โมเมนตัมที่เปลี่ยนไปของไข่ทั้งสองฟองเท่ากัน"}, {"t": 49.93, "text": "ภาพช้าลงตอนไข่กระทบ พื้นแข็งใช้เวลาชนสั้นมาก แรงดลเฉลี่ยสูง ไข่จึงแตก ส่วนฟองน้ำใช้เวลาชนนานกว่า แรงดลน้อย ไข่ไม่แตก"}, {"t": 62.85, "text": "เปลี่ยนวัสดุเป็นกล่องกระดาษ แล้วปล่อยอีกครั้ง เปรียบเทียบเวลาที่ใช้ในการชนและแรงดลเฉลี่ยในตาราง"}, {"t": 72.48, "text": "AR 4 ห้องทดลองไข่ตก ให้นักเรียนออกแบบวัสดุรองรับเอง เลือกวัสดุ จำนวนชั้น และความสูง ระบบคำนวณต้นทุนและมวลอุปกรณ์ให้"}, {"t": 83.82, "text": "กดปล่อยไข่ แล้วสังเกตว่าวัสดุที่ออกแบบช่วยยืดเวลาการชน ลดแรงดล และปกป้องไข่ได้หรือไม่"}];
+const v=document.getElementById('v'),go=document.getElementById('go'),vo=document.getElementById('vo'),cap=document.getElementById('cap'),msg=document.getElementById('msg');
+const SS=('speechSynthesis' in window)?speechSynthesis:null;
+let voice=null,on=true,last=-1,holding=false,busy=false,selfPause=false;
+function pick(){if(!SS)return;const th=SS.getVoices().filter(x=>/^th/i.test(x.lang));voice=th.find(x=>/premwadee|kanya|narisa|google/i.test(x.name))||th[0]||null;}
+if(SS){pick();SS.onvoiceschanged=pick;}else msg.textContent='เบราว์เซอร์นี้อ่านออกเสียงไม่ได้ ดูคำบรรยายใต้คลิปแทนได้';
+function idxAt(t){let k=-1;for(let i=0;i<CUES.length;i++){if(CUES[i].t<=t+0.05)k=i;else break;}return k;}
+function say(i){
+  cap.textContent=CUES[i].text; last=i;
+  if(!on||!SS)return;
+  const u=new SpeechSynthesisUtterance(CUES[i].text);u.lang='th-TH';if(voice)u.voice=voice;u.rate=1;
+  busy=true;
+  u.onend=u.onerror=()=>{busy=false;if(holding){holding=false;tick();if(!holding){selfPause=true;v.play().catch(()=>{});}}};
+  SS.speak(u);
+}
+function tick(){
+  const k=idxAt(v.currentTime);
+  if(k>=0&&k>last){
+    if(busy&&on){if(!v.paused){selfPause=true;v.pause();}holding=true;return;}
+    say(k);
+  }
+}
+v.addEventListener('timeupdate',tick);
+setInterval(()=>{if(!v.paused)tick();},150);
+v.addEventListener('play',()=>{go.hidden=true;if(selfPause){selfPause=false;return;}if(SS&&SS.paused)SS.resume();});
+v.addEventListener('pause',()=>{if(selfPause){selfPause=false;return;}holding=false;if(SS){SS.cancel();busy=false;}});
+v.addEventListener('seeking',()=>{holding=false;if(SS){SS.cancel();busy=false;}last=Math.max(-1,idxAt(v.currentTime)-1);});
+v.addEventListener('ended',()=>{go.hidden=false;go.textContent='▶ ดูอีกครั้ง';});
+function start(){
+  if(SS){SS.cancel();busy=false;if(!voice)pick();if(on&&!voice)msg.textContent='เครื่องนี้ไม่มีเสียงภาษาไทยในระบบ จึงอ่านคำบรรยายไม่ได้ ดูคำบรรยายใต้คลิปแทนได้ (iPhone: ตั้งค่า › การช่วยการเข้าถึง › เนื้อหาที่พูด › เสียง › ไทย)';}
+  if(v.ended||v.currentTime>v.duration-0.5)v.currentTime=0;
+  holding=false;last=Math.max(-1,idxAt(v.currentTime)-1);
+  v.play().catch(()=>{});tick();
+}
+go.addEventListener('click',start);
+document.getElementById('rs').addEventListener('click',()=>{v.pause();v.currentTime=0;last=-1;start();});
+vo.addEventListener('click',()=>{on=!on;vo.setAttribute('aria-pressed',on);vo.textContent=on?'🔊 เสียงบรรยาย: เปิด':'🔇 เสียงบรรยาย: ปิด';if(!on&&SS){SS.cancel();busy=false;if(holding){holding=false;selfPause=true;v.play().catch(()=>{});}}});
+}
+</script>
+</body>
+</html>
