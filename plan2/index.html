@@ -1822,21 +1822,30 @@ const KIT = (() => {
     clearTimeout(toastT); toastT = setTimeout(() => { el.style.display = 'none'; }, ms);
   }
   const pixelRatio = () => Math.min(window.devicePixelRatio || 1, lite ? 1.5 : 2);
-  function applyLite(r) { if (r) r.setPixelRatio(pixelRatio()); }
+  // โหมดกล้อง: ภาพจากกล้องละเอียดไม่สูง วาดภาพ 3 มิติที่ความละเอียดพอดีจอ เหลือแรงเครื่องให้ระบบจับภาพ marker
+  function applyLite(r) { if (r) r.setPixelRatio(Math.min(window.devicePixelRatio || 1, lite ? 1 : 1.25)); }
 
   // ตรวจความลื่น: ถ้าภาพกระตุกต่อเนื่อง เปิดโหมดประหยัดให้เอง
   // ปรับความละเอียดภาพอัตโนมัติแบบเงียบ ๆ: เครื่องเริ่มหน่วง → ลดความละเอียดทีละนิด · ลื่นแล้ว → ค่อย ๆ คืนความคมชัด
-  let acc = 0, frames = 0, prCur = null, good = 0;
+  // ลดได้หลายขั้นเมื่อเครื่องหน่วง แต่เพิ่มคืนได้ช้า ๆ และไม่เกินค่าเริ่มต้น จึงไม่สลับขึ้นลงจนภาพสะดุด
+  let acc = 0, frames = 0, prCur = null, prTop = null, good = 0, slow = 0, drops = 0;
+  const slowHooks = [];
+  function goLite() {
+    if (lite) return; lite = true;
+    slowHooks.forEach((h) => { try { h(); } catch (e) {} });
+  }
+  function onSlow(h) { slowHooks.push(h); if (lite) { try { h(); } catch (e) {} } }
   function tick(raw, renderer) {
+    if (raw > 0.5 || document.hidden) { acc = 0; frames = 0; return; }   // เพิ่งกลับมาจากพับแอป/สลับแท็บ ไม่นับ
     acc += raw; frames++;
     if (acc < 1.5) return;
     const fps = frames / acc; acc = 0; frames = 0;
-    if (document.hidden || performance.now() < 4000 || !renderer || !renderer.setPixelRatio) return;
-    const max = pixelRatio();
-    if (prCur === null) prCur = Math.min(max, renderer.getPixelRatio ? renderer.getPixelRatio() : max);
-    if (fps < 42 && prCur > 1) { prCur = Math.max(1, +(prCur - 0.25).toFixed(2)); renderer.setPixelRatio(prCur); good = 0; }
-    else if (fps > 56 && prCur < max) { if (++good >= 4) { prCur = Math.min(max, +(prCur + 0.25).toFixed(2)); renderer.setPixelRatio(prCur); good = 0; } }
+    if (performance.now() < 5000 || !renderer || !renderer.setPixelRatio) return;
+    if (prCur === null) { prCur = renderer.getPixelRatio ? renderer.getPixelRatio() : 1; prTop = prCur; }
+    if (fps < 40 && prCur > 1) { prCur = Math.max(1, +(prCur - 0.25).toFixed(2)); renderer.setPixelRatio(prCur); good = 0; drops++; }
+    else if (fps > 57 && prCur < prTop && drops < 3) { if (++good >= 8) { prCur = Math.min(prTop, +(prCur + 0.25).toFixed(2)); renderer.setPixelRatio(prCur); good = 0; } }
     else good = 0;
+    if (fps < 28 && prCur <= 1) { if (++slow >= 3) goLite(); } else slow = 0;
   }
 
   // ---------- อ่านให้ฟัง (เสียงภาษาไทยของเครื่อง) ----------
@@ -1852,7 +1861,8 @@ const KIT = (() => {
   try { const v = localStorage.getItem('arVoice2'); if (VOICES[v]) vstyle = v; } catch (e) {}
   // เลือกเสียงภาษาไทยที่ชัดที่สุดของเครื่อง (เสียงคุณภาพสูงก่อน)
   const pickVoice = () => { try { const vs = speechSynthesis.getVoices().filter((v) => /^th/i.test(v.lang));
-    voice = vs.find((v) => /premium|enhanced|ปรับปรุง|natural|neural/i.test(v.name)) || vs.find((v) => /kanya|narisa|premwadee|google/i.test(v.name)) || vs[0] || null; } catch (e) {} };
+    const loc = vs.filter((v) => v.localService !== false); const pool = loc.length ? loc : vs;
+    voice = pool.find((v) => /premium|enhanced|ปรับปรุง|natural|neural/i.test(v.name)) || pool.find((v) => /kanya|narisa|premwadee|google/i.test(v.name)) || pool[0] || null; } catch (e) {} };
   if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
   function sayable(html) {
     const d = document.createElement('div'); d.innerHTML = html.replace(/<br\s*\/?>/gi, '. ').replace(/<\/(div|p|li|h4)>/gi, '. ');
@@ -1920,7 +1930,8 @@ const KIT = (() => {
     for (const [a, b] of OPS) t = t.replace(a, b);
     return t.replace(/\s+/g, ' ').replace(/ \./g, '.').trim();
   }
-  function stopSpeak() { try { speechSynthesis.cancel(); } catch (e) {} }
+  let sayQ = [], sayT = 0, keepT = 0;
+  function stopSpeak() { clearTimeout(sayT); clearInterval(keepT); sayQ = []; try { speechSynthesis.cancel(); } catch (e) {} }
   function speak(html, quick = false) {
     if (!('speechSynthesis' in window)) { toast('เบราว์เซอร์นี้อ่านออกเสียงไม่ได้'); return; }
     stopSpeak(); pickVoice();
@@ -1933,19 +1944,30 @@ const KIT = (() => {
     }
     if (!voice) toast('ถ้าไม่มีเสียง ให้ติดตั้งเสียงภาษาไทยในการตั้งค่าเครื่อง (การช่วยการเข้าถึง → เนื้อหาที่พูด)', 4500);
     // แบ่งเป็นท่อนสั้น เพราะบางเครื่องตัดเสียงเมื่อข้อความยาว
-    const parts = [];
-    for (const seg of text.split(/[.!?]\s+/)) {
-      let rest = seg.trim();
-      while (rest.length > 140) { let cut = rest.lastIndexOf(' ', 140); if (cut < 40) cut = 140; parts.push(rest.slice(0, cut)); rest = rest.slice(cut).trim(); }
-      if (rest) parts.push(rest);
+    // รวมประโยคเป็นท่อนยาวพอดี (ไม่เกิน ~220 ตัวอักษร) ให้พูดต่อเนื่อง ไม่หยุดเว้นทุกประโยค
+    const parts = []; let cur = '';
+    const add = (seg) => { if (!seg) return; if (cur && cur.length + seg.length + 1 > 220) { parts.push(cur); cur = seg; } else cur = cur ? cur + ' ' + seg : seg; };
+    for (const seg0 of text.replace(/([.!?])\s+/g, '$1\u0001').split('\u0001')) {
+      let rest = seg0.trim();
+      while (rest.length > 220) { let cut = rest.lastIndexOf(' ', 220); if (cut < 60) cut = 220; add(rest.slice(0, cut)); rest = rest.slice(cut).trim(); }
+      add(rest);
     }
-    parts.forEach((p, k) => {
+    if (cur) parts.push(cur);
+    sayQ = parts.map((p, k) => {
       const u = new SpeechSynthesisUtterance(p); u.lang = 'th-TH'; if (voice) u.voice = voice;
       // เสียงการ์ตูน: เสียงสูง ใส พูดเร็วขึ้นเล็กน้อย แต่ยังชัด · เสียงปกติ: เสียงธรรมดา พูดช้าลงนิด
       u.pitch = VS.pitch; u.rate = VS.rate;
-      if (VS.hi && k === parts.length - 1) u.onend = () => { try { Sound.ding(); } catch (e) {} };
-      speechSynthesis.speak(u);
+      if (k === parts.length - 1) u.onend = u.onerror = () => { clearInterval(keepT); if (VS.hi) { try { Sound.ding(); } catch (e) {} } };
+      return u;
     });
+    const q = sayQ;
+    // รอเสี้ยววินาทีหลังหยุดเสียงเก่า (Chrome บางเครื่องจะทิ้งท่อนแรกถ้าสั่งพูดทันที)
+    sayT = setTimeout(() => {
+      if (q !== sayQ) return;
+      q.forEach((u) => speechSynthesis.speak(u));
+      // Chrome บนคอมพิวเตอร์ที่ใช้เสียงออนไลน์ จะหยุดพูดเองหลัง ~15 วินาที: กระตุ้นให้พูดต่อ
+      if (voice && voice.localService === false && !isAndroid) keepT = setInterval(() => { if (!speechSynthesis.speaking) return clearInterval(keepT); speechSynthesis.pause(); speechSynthesis.resume(); }, 10000);
+    }, 120);
   }
 
   // ---------- แผ่นความรู้ / วิธีคิด ----------
@@ -2042,7 +2064,7 @@ const KIT = (() => {
     for (let i = 0; i < dustN; i++) { dustPos[i * 3] = (Math.random() - 0.5) * 6; dustPos[i * 3 + 1] = Math.random() * 2.2; dustPos[i * 3 + 2] = (Math.random() - 0.5) * 6; dustSp[i] = 0.02 + Math.random() * 0.05; }
     const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
     const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xbfd7ff, size: 0.018, transparent: true, opacity: 0.55, depthWrite: false }));
-    dust.userData.noFit = true; scene.add(dust);
+    dust.userData.noFit = true; scene.add(dust); onSlow(() => { dust.visible = false; });
     scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6));
     const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(0.5, 1, 1); scene.add(sun);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.MeshLambertMaterial({ color: 0x26324f }));
@@ -2141,8 +2163,12 @@ const KIT = (() => {
       controls.maxDistance = Math.max(7, d * 2.5);
       lastKey = ''; controls.update();
     }
+    // รวมการเปลี่ยนขนาดจอหลายครั้งติดกัน (เช่น แถบที่อยู่เว็บเลื่อนขึ้นลง) เป็นครั้งเดียว และข้ามถ้าขนาดไม่เปลี่ยน
+    let rzF = 0;
     function onResize() {
-      W = innerWidth; H = innerHeight; renderer.setSize(W, H); camera.aspect = W / H; camera.updateProjectionMatrix(); lastKey = '';
+      if (rzF) return;
+      rzF = requestAnimationFrame(() => { rzF = 0; if (innerWidth === W && innerHeight === H) return;
+        W = innerWidth; H = innerHeight; renderer.setSize(W, H); camera.aspect = W / H; camera.updateProjectionMatrix(); lastKey = ''; });
     }
     window.addEventListener('resize', onResize);
     // ปุ่มซูม (สำหรับคนที่ใช้สองนิ้วถ่างจอไม่ถนัด): ขยายดูวัตถุใกล้ ๆ ให้ชัดขึ้น
@@ -2186,7 +2212,7 @@ const KIT = (() => {
     window.addEventListener('load', () => { navigator.serviceWorker.register(path, { scope }).catch(() => {}); });
   }
 
-  return { inApp, isIOS, isAndroid, camOK, get lite() { return lite; }, toast, tick, applyLite, speak, stopSpeak, sayable, openSheet, setupStart, camFailed, afterStart, make3D, registerSW, pop };
+  return { inApp, isIOS, isAndroid, camOK, get lite() { return lite; }, onSlow, toast, tick, applyLite, speak, stopSpeak, sayable, openSheet, setupStart, camFailed, afterStart, make3D, registerSW, pop };
 })();
 window.__sayable = KIT.sayable;   // ใช้ทดสอบการอ่านสมการ
 
@@ -2197,7 +2223,7 @@ const EXTRA_TABS = '<a href="./real.html">AR-3</a>';
 // ===== โหมด 3 มิติ (ไม่ใช้กล้อง): หลายฉาก เลือกที่แถบด้านบน =====
 async function start3D() {
   $('start').style.display = 'none';
-  try { await document.fonts.load('700 84px Sarabun'); } catch (e) {}
+  try { await Promise.race([document.fonts.load('700 84px Sarabun'), new Promise((r) => setTimeout(r, 1500))]); } catch (e) {}
   const V = KIT.make3D(); FX.view = V;
   const groups = [];
   BUILDERS().forEach((b, i) => {
@@ -2237,7 +2263,7 @@ async function start() {
   Sound.init();
   $('startMsg').style.color = '#9fb4d8';
   $('startMsg').textContent = 'กำลังเปิดกล้องและโหลดภาพ marker...';
-  try { await document.fonts.load('700 84px Sarabun'); } catch (e) {}
+  try { await Promise.race([document.fonts.load('700 84px Sarabun'), new Promise((r) => setTimeout(r, 1500))]); } catch (e) {}
   let MindARThree;
   try { ({ MindARThree } = await import('mindar-image-three')); }
   catch (e) { $('startBtn').disabled = false; $('startMsg').style.color = ''; $('startMsg').textContent = 'โหลดระบบกล้อง AR ไม่สำเร็จ (เน็ตอาจช้า) กดลองใหม่ หรือใช้ปุ่มสีฟ้า'; KIT.camFailed(); console.error(e); return; }
