@@ -1,0 +1,2570 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Momentum AR – โมเมนตัม แรง และการเปลี่ยนโมเมนตัม</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+<script>
+// เปิดจาก LINE: สั่งให้ LINE เปิดลิงก์ในเบราว์เซอร์ของเครื่อง (กล้องใช้ได้แน่นอนกว่า)
+(function () { try {
+  var ua = navigator.userAgent || '';
+  if (/ Line\//i.test(ua) && !/openExternalBrowser=1/.test(location.search)) {
+    location.replace(location.href.split('#')[0] + (location.search ? '&' : '?') + 'openExternalBrowser=1');
+  }
+} catch (e) {} })();
+</script>
+<script>
+// เครื่องรุ่นเก่า: เติมคำสั่งวาดกรอบมุมมนที่ป้ายตัวเลขใช้
+if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+    r = Math.min(typeof r === 'number' ? r : (r && r[0]) || 0, w / 2, h / 2);
+    this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r);
+    this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath(); return this;
+  };
+}
+</script>
+<!-- iPhone/Android รุ่นเก่าที่ยังไม่รองรับ import map -->
+<script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.8.3/dist/es-module-shims.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+    "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+  }
+}
+</script>
+<style>
+  :root {
+    --panel: rgba(28, 38, 64, 0.94);
+    --panel-solid: #1c2640;
+    --line: rgba(255,255,255,0.14);
+    --text: #ffffff;
+    --muted: #9fb4d8;
+    --tab-on: #3373e6;
+    --tab-off: #4d5466;
+    --momentum: #33d9ff;
+    --force: #ff3333;
+    --dp: #ffd91a;
+    --orange: #ff7326;
+    --good: #4ade80;
+    --bad: #f87171;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--text);
+    font-family: "Sarabun", "Thonburi", "Tahoma", sans-serif; overflow: hidden; }
+  #ar { position: fixed; inset: 0; }
+
+  /* หน้าเริ่มต้น */
+  #start { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 18px; padding: 32px 24px;
+    background: radial-gradient(circle at 50% 30%, #2a3b66, #101729 70%); text-align: center; }
+  #start h1 { margin: 0; font-size: 40px; line-height: 1.1; font-weight: 700; }
+  #start .sub { margin: 0; color: var(--muted); font-size: 18px; max-width: 26em; line-height: 1.5; }
+  .markers { display: flex; gap: 10px; margin: 6px 0; }
+  .markers span { width: 46px; height: 46px; border-radius: 10px; border: 3px solid #fff;
+    display: grid; place-items: center; font-weight: 700; font-size: 24px; }
+  #startBtn { font: inherit; font-size: 22px; font-weight: 700; color: #fff; background: var(--force);
+    border: 0; border-radius: 14px; padding: 14px 40px; cursor: pointer; }
+  #startMsg { color: var(--bad); font-size: 16px; min-height: 1.4em; max-width: 24em; }
+  #start .small { color: var(--muted); font-size: 14px; }
+
+  /* แถบสถานะด้านบน */
+  #chip { position: fixed; z-index: 20; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 50%;
+    transform: translateX(-50%); background: var(--panel); border-radius: 999px;
+    padding: 8px 16px; font-size: 16px; display: none; align-items: center; gap: 8px; white-space: nowrap; }
+  #chip .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--bad); }
+  #chip.found .dot { background: var(--good); }
+
+  #slowBtn, #soundBtn { position: fixed; z-index: 21; top: calc(env(safe-area-inset-top, 0px) + 54px);
+    display: none; font: inherit; font-size: 16px; color: #fff; background: var(--panel);
+    border: 2px solid transparent; border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+  #slowBtn { right: 12px; }
+  #soundBtn { left: 12px; }
+  #slowBtn.on { border-color: var(--dp); color: var(--dp); }
+  #confetti { position: fixed; inset: 0; z-index: 25; pointer-events: none; width: 100%; height: 100%; }
+
+  /* แผงควบคุมด้านล่าง */
+  #panel { position: fixed; z-index: 20; left: 50%; transform: translateX(-50%);
+    bottom: 0; width: min(100%, 620px); max-height: 44vh; display: none; flex-direction: column;
+    background: var(--panel); border-radius: 18px 18px 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px); }
+  #panel.collapsed .body { display: none; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 14px 8px; border-bottom: 1px solid var(--line); }
+  .head h2 { margin: 0; font-size: 19px; font-weight: 700; color: #b3d9ff; }
+  .head button { font: inherit; font-size: 15px; color: #fff; background: var(--tab-off); border: 0;
+    border-radius: 10px; padding: 6px 12px; cursor: pointer; }
+  .body { overflow-y: auto; padding: 10px 14px 14px; -webkit-overflow-scrolling: touch; }
+  .scene { display: none; }
+  .scene.on { display: block; }
+
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .tabs button, .btn { font: inherit; font-size: 16px; color: #fff; background: var(--tab-off);
+    border: 0; border-radius: 10px; padding: 9px 10px; cursor: pointer; flex: 1; }
+  .tabs button.on, .btn.on { background: var(--tab-on); }
+  .btn.go { background: #d93333; font-weight: 700; font-size: 18px; }
+  .btn:disabled { opacity: 0.5; }
+  .row { display: flex; gap: 8px; margin: 8px 0; }
+  label.sl { display: block; margin: 6px 0 2px; font-size: 16px; }
+  input[type=range] { width: 100%; accent-color: var(--tab-on); height: 28px; }
+  .info { font-size: 16px; line-height: 1.55; margin: 8px 0; white-space: pre-line; }
+  .msg { font-size: 16px; font-weight: 700; margin: 6px 0; }
+  .good { color: var(--good); } .bad { color: var(--bad); } .muted { color: var(--muted); }
+  .orange { color: var(--orange); }
+  canvas.graph { width: 100%; height: 190px; display: block; background: rgba(0,0,0,0.25);
+    border-radius: 10px; margin: 8px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; margin-top: 6px; }
+  th, td { border: 1px solid var(--line); padding: 4px 5px; text-align: center; }
+  th { color: var(--muted); font-weight: 600; }
+  tr.best td { color: var(--good); font-weight: 700; }
+  .tablewrap { overflow-x: auto; }
+
+  /* แบบทดสอบ */
+  .q { font-size: 18px; line-height: 1.5; margin: 6px 0 10px; }
+  .choice { display: block; width: 100%; text-align: left; font: inherit; font-size: 17px; color: #fff;
+    background: var(--tab-off); border: 0; border-radius: 10px; padding: 10px 12px; margin: 6px 0; cursor: pointer; }
+  .choice.right { background: #1f9d55; }
+  .choice.wrong { background: #c53030; }
+  .score { font-size: 28px; font-weight: 700; text-align: center; margin: 14px 0 6px; }
+
+  /* เช็กลิสต์ */
+  .check { display: flex; gap: 10px; align-items: center; padding: 9px 10px; margin: 6px 0;
+    border-radius: 10px; background: var(--tab-off); font-size: 16px; cursor: pointer; }
+  .check input { width: 22px; height: 22px; accent-color: var(--good); }
+  .check.done { background: #1f7a45; }
+  .warn { color: var(--bad); font-weight: 600; }
+
+  /* ===== ส่วนเสริม: ทุกเครื่องเข้าได้ + ความรู้ ===== */
+  #start3dBtn { font: inherit; font-size: 19px; font-weight: 700; color: #fff; background: #3373e6;
+    border: 0; border-radius: 14px; padding: 12px 26px; cursor: pointer; }
+  #start3dBtn.hl { box-shadow: 0 0 0 4px #ffd91a; }
+  #start .modesNote { color: var(--muted); font-size: 14px; max-width: 26em; margin-top: -8px; }
+  #iab { display: none; max-width: 26em; background: #3a2a10; border: 2px solid #ffb020; border-radius: 14px;
+    padding: 12px 14px; font-size: 15px; line-height: 1.5; text-align: left; }
+  #iab b { color: #ffd91a; }
+  #iab .row2 { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  #iab button, #iab a { font: inherit; font-size: 15px; color: #fff; background: #4d5466; border: 0; border-radius: 10px;
+    padding: 8px 12px; text-decoration: none; cursor: pointer; }
+  #liteRow { color: var(--muted); font-size: 14px; display: flex; gap: 8px; align-items: center; }
+  #liteRow input { width: 20px; height: 20px; accent-color: #ffd91a; }
+  #tools { position: fixed; z-index: 21; left: 64px; top: calc(env(safe-area-inset-top, 0px) + 54px);
+    display: none; flex-direction: row; gap: 6px; }
+  #tools button { font: inherit; font-size: 14px; color: #fff; background: var(--panel); border: 2px solid rgba(255,217,26,0.6);
+    border-radius: 999px; padding: 6px 12px; cursor: pointer; text-align: left; }
+  #viewTabs { position: fixed; z-index: 22; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 50%; transform: translateX(-50%);
+    display: none; gap: 6px; background: var(--panel); border-radius: 999px; padding: 5px; max-width: calc(100% - 16px); overflow-x: auto; }
+  #viewTabs button, #viewTabs a { font: inherit; font-size: 14px; color: #fff; background: var(--tab-off); border: 0; border-radius: 999px;
+    padding: 6px 9px; white-space: nowrap; cursor: pointer; text-decoration: none; flex: none; }
+  #viewTabs button.on { background: var(--tab-on); }
+  #hint3d { position: fixed; z-index: 21; left: 50%; top: 40%; transform: translate(-50%, -50%); pointer-events: none;
+    background: rgba(15,22,40,0.85); border-radius: 14px; padding: 10px 16px; font-size: 16px; display: none; transition: opacity 1s; text-align: center; }
+  #sheet { position: fixed; inset: 0; z-index: 40; display: none; background: rgba(5,10,20,0.6); align-items: flex-end; justify-content: center; }
+  #sheet.on { display: flex; }
+  #sheet .card { width: min(100%, 640px); max-height: 86vh; background: #18223a; border-radius: 18px 18px 0 0; display: flex; flex-direction: column;
+    padding-bottom: env(safe-area-inset-bottom, 0px); }
+  #sheet .sh { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; border-bottom: 1px solid var(--line); }
+  #sheet .sh { flex-wrap: wrap; }
+  #sheet .sh h3 { margin: 0; flex: 1 1 150px; font-size: 18px; color: #ffd91a; }
+  #sheet .sh button { font: inherit; font-size: 15px; color: #fff; background: #4d5466; border: 0; border-radius: 10px; padding: 6px 10px; cursor: pointer; }
+  #shBody { overflow-y: auto; padding: 10px 14px 18px; -webkit-overflow-scrolling: touch; font-size: 16px; line-height: 1.6; }
+  .kc { background: #222e4b; border-radius: 14px; padding: 10px 12px; margin: 10px 0; }
+  .kc h4 { margin: 0 0 4px; font-size: 17px; color: #b3d9ff; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .kc h4 button { font: inherit; font-size: 13px; color: #fff; background: #4d5466; border: 0; border-radius: 8px; padding: 3px 8px; cursor: pointer; flex: none; }
+  .kc .eq { display: block; text-align: center; font-size: 19px; color: #ffd91a; margin: 6px 0; }
+  .kc .tag { display: inline-block; font-size: 12px; color: #101729; background: #ffd91a; border-radius: 6px; padding: 0 6px; margin-right: 6px; }
+  .kc canvas { width: 100%; height: 190px; display: block; background: rgba(0,0,0,0.25); border-radius: 10px; margin: 6px 0; }
+  .kc .opts { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .kc .opts button { font: inherit; font-size: 14px; color: #fff; background: #4d5466; border: 0; border-radius: 8px; padding: 6px 9px; cursor: pointer; }
+  .kc .opts button.on { background: #3373e6; }
+  .steps div { opacity: 0; transform: translateY(6px); animation: stepIn 0.5s forwards; padding: 3px 0; }
+  @keyframes stepIn { to { opacity: 1; transform: none; } }
+  .why { background: #222e4b; border-left: 4px solid #ffd91a; border-radius: 10px; padding: 8px 12px; margin: 8px 0; }
+  .why b { color: #ffd91a; }
+  #toast { position: fixed; z-index: 45; left: 50%; bottom: 55vh; transform: translateX(-50%); background: rgba(15,22,40,0.95);
+    border: 2px solid #ffd91a; border-radius: 12px; padding: 8px 14px; font-size: 15px; display: none; max-width: 90vw; text-align: center; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+  .chips button { font: inherit; font-size: 14px; color: #fff; background: var(--tab-off); border: 0; border-radius: 999px;
+    padding: 6px 11px; cursor: pointer; }
+  .chips button.on { background: var(--tab-on); box-shadow: 0 0 0 2px #b3d9ff inset; }
+  #sceneA .tabs { flex-wrap: wrap; }
+  #sceneA .tabs button { flex: 1 1 22%; font-size: 15px; padding: 8px 6px; }
+  @media (orientation: landscape) and (min-aspect-ratio: 5/4) {
+    #panel { left: auto; right: 0; transform: none; top: 0; bottom: 0; width: min(46vw, 440px); max-height: none;
+      border-radius: 18px 0 0 18px; padding-bottom: 0; }
+    #panel .body { padding-bottom: env(safe-area-inset-bottom, 8px); }
+    #slowBtn { right: calc(min(46vw, 440px) + 12px); }
+    #viewTabs, #chip { left: calc((100% - min(46vw, 440px)) / 2); max-width: calc(100% - min(46vw, 440px) - 16px); }
+    #toast { left: calc((100% - min(46vw, 440px)) / 2); bottom: 20vh; }
+    #hint3d { left: calc((100% - min(46vw, 440px)) / 2); }
+    #viewTabs { transform: translateX(-50%); }
+  }
+  #zoom3d { position: fixed; z-index: 21; right: 10px; bottom: calc(44vh + 12px); display: flex; flex-direction: column; gap: 6px; }
+  #zoom3d button { width: 46px; height: 46px; border-radius: 50%; border: 0; font-size: 24px; font-weight: 700; color: #fff;
+    background: rgba(20,30,55,0.85); box-shadow: 0 2px 8px rgba(0,0,0,0.4); cursor: pointer; }
+  @media (orientation: landscape) and (min-aspect-ratio: 5/4) { #zoom3d { right: calc(min(46vw, 440px) + 12px); bottom: 16px; } }
+  #lblLayer { position: fixed; inset: 0; z-index: 12; pointer-events: none; overflow: hidden; }
+  #lblLayer .lbl:not(.dot) { background-color: rgba(6,10,22,0.94) !important; }
+  #lblLayer .lbl { position: absolute; left: 0; top: 0; white-space: nowrap; max-width: calc(100vw - 12px); overflow: hidden; text-overflow: ellipsis; text-align: center; font-weight: 700; line-height: 1.25;
+    padding: 0.14em 0.55em; border-radius: 0.6em; background: rgba(6,10,22,0.94); border: 1.5px solid rgba(255,255,255,0.35);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.55); text-shadow: 0 1px 0 #000; -webkit-font-smoothing: antialiased; letter-spacing: 0.01em;
+    font-family: Sarabun, sans-serif; will-change: transform; }
+  @media (max-width: 379px) { #tools { left: 58px; gap: 4px; } #tools button { font-size: 13px; padding: 6px 8px; } #slowBtn { padding-left: 8px; padding-right: 8px; } }
+  button, a, input, label, .chips button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  button:active, .chips button:active { transform: scale(0.96); filter: brightness(1.15); }
+  #panel .body { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  #lblLayer { contain: strict; } #lblLayer .lbl { contain: layout style; }
+  #ar canvas { touch-action: none; }
+  .scene.on { animation: scIn 0.32s cubic-bezier(.2,.8,.2,1); }
+  @keyframes scIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  #sheet.on .card { animation: shUp 0.34s cubic-bezier(.2,.9,.25,1.05); }
+  @keyframes shUp { from { transform: translateY(40px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+  #fxMenu { animation: shUp 0.22s ease-out; }
+  #hud { position: fixed; z-index: 13; left: 8px; right: 66px; bottom: 46vh; display: none; flex-wrap: wrap; gap: 4px 6px; pointer-events: none;
+    max-height: 54px; overflow: hidden; }
+  #hud .hi { display: flex; align-items: center; gap: 5px; background: rgba(6,10,22,0.9); border: 1px solid rgba(255,255,255,0.25); border-radius: 999px;
+    padding: 2px 9px 2px 5px; font: 700 13px/1.3 Sarabun, sans-serif; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  #hud .hi i { width: 11px; height: 11px; border-radius: 50%; border: 2px solid #fff; flex: none; }
+  #lblLayer .lbl.dot { font-size: 0 !important; width: 14px; height: 14px; padding: 0; border-radius: 50%; border: 2.5px solid #fff; box-shadow: 0 0 0 2px rgba(0,0,0,0.35); }
+  @media (prefers-reduced-motion: reduce) { .scene.on, #sheet.on .card, #fxMenu { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="ar"></div>
+
+<div id="start">
+  <h1>Momentum AR</h1>
+  <p class="sub">โมเมนตัม แรง และการเปลี่ยนโมเมนตัม<br>ส่องกล้องไปที่ภาพ marker ในใบความรู้และใบกิจกรรม</p>
+  <div class="markers"><span>A</span><span>B</span><span>C</span><span>D</span></div>
+  <button id="startBtn">เปิดกล้อง</button>
+  <div id="startMsg"></div>
+  <button id="start3dBtn">ดูแบบ 3 มิติ (ไม่ต้องใช้กล้อง)</button>
+  <div class="modesNote">ไม่มีบัตร ไม่ให้สิทธิ์กล้อง หรือใช้คอมพิวเตอร์/โปรเจกเตอร์ ให้กดปุ่มสีฟ้า ทดลองได้ครบทุกอย่าง</div>
+  <div id="iab"></div>
+  <label id="liteRow"><input type="checkbox" id="liteChk"> เครื่องช้าหรือร้อน: เปิดโหมดประหยัด</label>
+  <div class="small">เมื่อเบราว์เซอร์ถาม ให้กด “อนุญาต” ใช้กล้อง</div>
+</div>
+
+<div id="chip"><span class="dot"></span><span id="chipText">ส่องกล้องไปที่ภาพ A, B, C หรือ D</span></div>
+<button id="slowBtn">🐢 ช้า</button>
+<button id="soundBtn">🔊</button>
+<canvas id="confetti"></canvas>
+<div id="tools"><button id="knowBtn">📘 ความรู้</button><button id="whyBtn">💡 วิธีคิด</button></div>
+<div id="viewTabs"></div>
+<div id="hint3d">ลากนิ้วเพื่อหมุน · บีบสองนิ้วเพื่อซูม<br>แตะปุ่มด้านบนเพื่อเปลี่ยนฉาก</div>
+<div id="toast"></div>
+<div id="sheet"><div class="card"><div class="sh"><h3 id="shTitle"></h3><button id="shVoice" title="เปลี่ยนแบบเสียงพูด">👸 เจ้าหญิง</button><button id="shSpeak">🔈 อ่านให้ฟัง</button><button id="shClose">✕</button></div><div id="shBody"></div></div></div>
+
+<div id="panel">
+  <div class="head"><h2 id="panelTitle"></h2><button id="collapseBtn">ย่อ</button></div>
+  <div class="body">
+
+    <!-- ฉาก A -->
+    <div class="scene" id="sceneA">
+      <div class="tabs">
+        <button data-mode="mom" class="on">โมเมนตัม</button>
+        <button data-mode="force">ออกแรง</button>
+        <button data-mode="ball">ลูกบอลชนผนัง</button>
+        <button data-mode="obj">วัตถุรอบตัว</button>
+      </div>
+      <div id="aMom">
+        <label class="sl" id="tMLab"></label><input type="range" id="tM" min="1000" max="12000" step="100" value="8000">
+        <label class="sl" id="tVLab"></label><input type="range" id="tV" min="0" max="30" step="1" value="10">
+        <label class="sl" id="sMLab"></label><input type="range" id="sM" min="500" max="2500" step="50" value="1200">
+        <label class="sl" id="sVLab"></label><input type="range" id="sV" min="0" max="100" step="1" value="10">
+        <div class="row">
+          <button class="btn go" id="momRec">บันทึกค่า</button>
+          <button class="btn" id="momClr" style="flex:0.5">ล้างผล</button>
+        </div>
+        <div class="row"><button class="btn" id="ex1Btn">📖 ตัวอย่างที่ 1 ใบความรู้ (6,000 kg กับ 1,200 kg วิ่ง 20 m/s)</button></div>
+        <div class="row"><button class="btn" id="misBtn" style="background:#7c3aed">🎯 ภารกิจสุ่ม: ทำให้โมเมนตัมเท่ากัน</button></div>
+        <div class="info" id="misMsg"></div>
+        <div class="info" id="momSummary"></div>
+        <div class="muted" style="font-size:14px" id="momTitle"></div>
+        <div class="tablewrap"><table id="momTable"></table></div>
+      </div>
+      <div id="aForce" style="display:none">
+        <label class="sl" id="fMLab"></label><input type="range" id="fM" min="500" max="2500" step="50" value="1200">
+        <div class="row">
+          <button class="btn" id="mul05">0.5 เท่า<br>1,000 N</button>
+          <button class="btn on" id="mul1">1 เท่า<br>2,000 N</button>
+          <button class="btn" id="mul2">2 เท่า<br>4,000 N</button>
+          <button class="btn" id="mul3">3 เท่า<br>6,000 N</button>
+        </div>
+        <div class="row">
+          <button class="btn go" id="pushBtn">ออกแรง!</button>
+          <button class="btn" id="clearForce" style="flex:0.5">ล้างผล</button>
+        </div>
+        <div class="info" id="forceInfo"></div>
+        <canvas class="graph" id="forceGraph"></canvas>
+        <div class="muted" style="font-size:14px">ผลการทดลอง ออกแรงค่าเดิม 3 ครั้งต่อมวล ระบบหาค่าเฉลี่ยให้ (แถวสีทอง) แล้วเปลี่ยนมวลรถแต่ออกแรงเท่าเดิม</div>
+        <div class="tablewrap"><table id="forceTable"></table></div>
+        <div class="msg orange" id="forceMsg2"></div>
+        <div class="msg good" id="forceMsg"></div>
+      </div>
+      <div id="aObj" style="display:none">
+        <label class="sl">วัตถุ A (เลนหลัง)</label><div class="chips" id="objA"></div>
+        <label class="sl" id="oVaLab"></label><input type="range" id="oVa" min="0" max="10" step="1" value="5">
+        <label class="sl">วัตถุ B (เลนหน้า)</label><div class="chips" id="objB"></div>
+        <label class="sl" id="oVbLab"></label><input type="range" id="oVb" min="0" max="10" step="1" value="5">
+        <div class="info" id="objInfo"></div>
+        <canvas class="graph" id="objBars" style="height:110px"></canvas>
+        <div class="row"><button class="btn" id="objQuiz" style="background:#7c3aed">🤔 เกมทายก่อน: อะไรมีโมเมนตัมมากกว่า?</button></div>
+        <div class="info" id="objQ"></div>
+      </div>
+      <div id="aBall" style="display:none">
+        <label class="sl">เลือกลูกบอล</label>
+        <div class="chips" id="ballKinds"></div>
+        <label class="sl">เลือกผนัง (ยิ่งนุ่ม ยิ่งใช้เวลาชนนาน)</label>
+        <div class="chips" id="wallKinds"></div>
+        <label class="sl" id="bVLab"></label><input type="range" id="bV" min="2" max="8" step="1" value="4">
+        <label class="sl">หลังชนผนัง (ดูตัวอย่างที่ 2 ในใบความรู้)</label><div class="chips" id="rebKinds"></div>
+        <div class="row">
+          <button class="btn go" id="ballBtn">ปล่อยลูกบอล</button>
+          <button class="btn" id="ballClr" style="flex:0.5">ล้างผล</button>
+        </div>
+        <div class="info" id="ballInfo"></div>
+        <canvas class="graph" id="ballGraph"></canvas>
+        <div class="tablewrap"><table id="ballTable"></table></div>
+        <div class="msg good" id="ballMsg"></div>
+      </div>
+    </div>
+
+    <!-- ฉาก B -->
+    <div class="scene" id="sceneB">
+      <div class="muted" id="qHead"></div>
+      <div id="qBody"></div>
+    </div>
+
+    <!-- ฉาก C -->
+    <div class="scene" id="sceneC">
+      <label class="sl">ขนาดลูกโป่ง (แรงจากลม)</label>
+      <div class="row" id="sizeRow">
+        <button class="btn" data-size="0">เล็ก</button>
+        <button class="btn on" data-size="1">กลาง</button>
+        <button class="btn" data-size="2">ใหญ่</button>
+      </div>
+      <label class="sl" id="cMLab"></label><input type="range" id="cM" min="30" max="120" step="1" value="60">
+      <div class="row">
+        <button class="btn on" id="wSmooth">ล้อลื่น (แรงเสียดทานน้อย)</button>
+        <button class="btn" id="wRough">ล้อฝืด (แรงเสียดทานมาก)</button>
+      </div>
+      <label class="sl">หลอดหัวฉีด (แคบ = แรงน้อยพ่นนาน · กว้าง = แรงมากพ่นสั้น)</label><div class="chips" id="nozRow"></div>
+      <label class="sl">พื้นที่ทดสอบ</label><div class="chips" id="floorRow"></div>
+      <div class="info muted" id="cSetting"></div>
+      <div class="row"><button class="btn on" id="pairBtn">แสดงแรงคู่กิริยา–ปฏิกิริยา (ลูกศรม่วง/เขียว)</button></div>
+      <div class="row">
+        <button class="btn go" id="launchBtn">ปล่อยรถ!</button>
+        <button class="btn" id="clearC" style="flex:0.5">ล้างผล</button>
+      </div>
+      <div class="info" id="cLive">ปรับตัวแปร แล้วกด “ปล่อยรถ!”</div>
+      <canvas class="graph" id="cGraph"></canvas>
+      <canvas class="graph" id="cFGraph"></canvas>
+      <div class="info" id="cArea"></div>
+      <div class="muted" style="font-size:14px">ตารางผลการทดลอง ลองอย่างน้อย 3 ชุดตัวแปร ชุดละ 3 ครั้ง ระบบหาค่าเฉลี่ยให้ (แถวสีทอง) แล้วจดลงใบกิจกรรม</div>
+      <div class="tablewrap"><table id="cTable"></table></div>
+    </div>
+
+    <!-- ฉาก D -->
+    <div class="scene" id="sceneD">
+      <div class="msg" id="dTitle"></div>
+      <div class="info" id="dText"></div>
+      <div class="info warn" id="dWarn"></div>
+      <div id="dChecks"></div>
+      <div class="msg" id="dStatus"></div>
+      <div class="row">
+        <button class="btn" id="dBack">ย้อนกลับ</button>
+        <button class="btn on" id="dNext">ถัดไป</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+// ===== ตั้งค่าที่แก้ได้ =====
+const MODEL_YAW = Math.PI / 2;   // หมุนโมเดลรถ Kenney ให้หันไปทางขวา (ถ้ารถหันผิดทาง ลองเปลี่ยนเป็น -Math.PI / 2)
+const SCENE_NAMES = ['ฉาก A: โมเมนตัม', 'ฉาก B: แบบทดสอบ', 'ฉาก C: ห้องทดลองรถลูกโป่ง', 'ฉาก D: คู่มือประกอบรถ'];
+
+const $ = (id) => document.getElementById(id);
+const N = (x) => Math.round(x).toLocaleString('en-US');
+const F1 = (x) => x.toFixed(1), F2 = (x) => x.toFixed(2), F3 = (x) => x.toFixed(3);
+
+// ---------- ตัวช่วยสร้างวัตถุ 3 มิติ ----------
+// วัสดุแบบเบาเครื่อง (คำนวณแสงน้อยกว่าแบบ PBR ราว 2–3 เท่า) แต่ยังเงาตามค่าความหยาบเดิม
+function mat(color, opts = {}) {
+  const { roughness = 0.6, metalness, envMapIntensity, ...rest } = opts;
+  return new THREE.MeshPhongMaterial({ color, shininess: Math.round((1 - roughness) * 90) + 4, specular: 0x262626, ...rest });
+}
+
+function makeArrow(color) {
+  const g = new THREE.Group();
+  const m = new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true });
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 12), m);
+  const head = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 16), m);
+  shaft.renderOrder = head.renderOrder = 5;
+  g.add(shaft, head);
+  g.visible = false;
+  g.setTo = (x, y, z, len, thick = 0.012) => {
+    const L = Math.abs(len);
+    if (L < 0.01) { g.visible = false; return; }
+    g.visible = true;
+    g.position.set(x, y, z);
+    g.rotation.set(0, 0, len >= 0 ? -Math.PI / 2 : Math.PI / 2);
+    const hl = Math.min(0.06, L * 0.5), sl = L - hl;
+    shaft.scale.set(thick, sl, thick); shaft.position.y = sl / 2;
+    head.scale.set(thick * 2.4, hl, thick * 2.4); head.position.y = sl + hl / 2;
+  };
+  g.setOpacity = (o) => { m.opacity = o; };
+  return g;
+}
+
+const LBL_SCALE = 1.5;   // ขยายป้ายตัวเลขให้อ่านง่ายบนจอโทรศัพท์
+// ป้ายตัวเลขแสดงเป็นตัวหนังสือจริงของเว็บ (HTML) ลอยตามวัตถุ → คมชัดทุกระยะ ไม่เบลอเหมือนภาพ
+const LBLS = [];
+let lblLayer = null, hudEl = null;
+function makeLabel(color = '#ffffff', width = 0.55) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, opacity: 0, depthTest: false, depthWrite: false }));
+  width *= LBL_SCALE;
+  s.scale.set(width, width / 8, 1);
+  s.renderOrder = 10;
+  s.visible = false;
+  if (!lblLayer) { lblLayer = document.createElement('div'); lblLayer.id = 'lblLayer'; document.body.appendChild(lblLayer); hudEl = document.createElement('div'); hudEl.id = 'hud'; document.body.appendChild(hudEl); }
+  const el = document.createElement('div'); el.className = 'lbl'; el.style.display = 'none'; lblLayer.appendChild(el);
+  s.userData.el = el; s.userData.shown = false; LBLS.push(s);
+  let last = null;
+  s.setText = (t, col) => {
+    const key = t + '|' + (col || color);
+    if (key === last) return;
+    last = key;
+    if (!t) { s.visible = false; return; }
+    s.visible = true;
+    el.textContent = t; el.style.color = col || color;
+  };
+  return s;
+}
+const _lv = new THREE.Vector3(), _lu = new THREE.Vector3(), _lw = new THREE.Vector3(), _lt = new THREE.Vector3();
+
+// แถบสรุปค่า (HUD): แสดงตัวเลขของวัตถุที่กำลังเคลื่อนที่ เรียงเป็นแถวเหนือแผงควบคุม พร้อมจุดสีตรงกับจุดบนวัตถุ
+let HUD_ON = true;
+try { HUD_ON = localStorage.getItem('arHud') !== '0'; } catch (e) {}
+let hudPosT = 0;
+function updateHud(vis, nowT) {
+  if (!hudEl) return;
+  const items = HUD_ON ? vis.filter((v) => v.s.userData.dyn && v.el.textContent) : [];
+  hudEl.style.display = items.length ? 'flex' : 'none';
+  if (!items.length) return;
+  if (nowT - hudPosT > 300) {
+    hudPosT = nowT;
+    const p = document.getElementById('panel'), W = innerWidth, H = innerHeight;
+    let bottom = 8, right = 8;
+    if (p && getComputedStyle(p).display !== 'none') { const pr = p.getBoundingClientRect(); if (pr.height >= H * 0.85 && pr.left > W * 0.3) right = W - pr.left + 8; else bottom = H - pr.top + 6; }
+    hudEl.style.bottom = bottom + 'px'; hudEl.style.right = (right + 58) + 'px';
+  }
+  const want = items.map((v) => v.s);
+  if (hudEl._list === undefined || hudEl._list.length !== want.length || hudEl._list.some((x, k) => x !== want[k])) {
+    hudEl._list = want; hudEl.innerHTML = '';
+    for (const s of want) { const d = document.createElement('div'); d.className = 'hi'; d.innerHTML = '<i></i><span></span>'; hudEl.appendChild(d); s.userData.hud = d; s.userData.hk = ''; }
+  }
+  // ถ้าหลายวัตถุใช้สีเดียวกัน ให้จุดคนละสี จะได้จับคู่จุดบนวัตถุกับแถบได้ไม่สับสน
+  const PAL = ['rgb(51, 217, 255)', 'rgb(255, 169, 77)', 'rgb(74, 222, 128)', 'rgb(244, 114, 182)', 'rgb(250, 204, 21)', 'rgb(167, 139, 250)', 'rgb(248, 113, 113)'], used = new Set();
+  for (const s of want) {
+    let dc = s.userData.el.style.color || '#fff';
+    if (used.has(dc)) dc = PAL.find((c) => !used.has(c)) || dc;
+    used.add(dc);
+    if (s.userData.dotCol !== dc) { s.userData.dotCol = dc; s.userData.el.style.backgroundColor = dc; }
+    const d = s.userData.hud, col = s.userData.el.style.color, t = s.userData.el.textContent, k = t + col + dc;
+    if (s.userData.hk !== k) { s.userData.hk = k; d.firstChild.style.background = dc; d.lastChild.textContent = t; d.lastChild.style.color = col; }
+  }
+}
+function onStage(o) { while (o) { if (!o.visible) return false; if (o.isScene) return true; o = o.parent; } return false; }
+// เรียกทุกเฟรมหลังวาดภาพ: วางป้าย HTML ให้ตรงตำแหน่งวัตถุบนจอ ขนาดตัวอักษรตามระยะ (อ่านได้เสมออย่างน้อย 12px)
+function updateLabels(camera, renderer) {
+  if (!LBLS.length) return;
+  const nowT = performance.now();
+  if (!renderer.__lr || nowT - renderer.__lt > 300) { renderer.__lr = renderer.domElement.getBoundingClientRect(); renderer.__lt = nowT; }
+  const r = renderer.__lr;
+  if (!r.width) return;
+  camera.updateMatrixWorld();
+  _lu.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+  const vis = [], VW = innerWidth;
+  for (const s of LBLS) {
+    const el = s.userData.el;
+    let ok = onStage(s);
+    if (ok) {
+      // ป้ายที่เคลื่อนที่ตามรถ/วัตถุ → ย้ายตัวเลขไปแถบสรุปด้านล่าง เหลือจุดสีบนวัตถุ จะได้ไม่บังการทดลอง
+      const u = s.userData; let px = 0, py = 0, pz = 0;
+      for (let o = s; o && !o.isScene; o = o.parent) { px += o.position.x; py += o.position.y; pz += o.position.z; }
+      if (u.q0 !== undefined) { const mv = Math.abs(px - u.q0) + Math.abs(py - u.q1) + Math.abs(pz - u.q2) > 0.0015; u.mvc = mv ? (u.mvc || 0) + 1 : 0; if (u.mvc >= 3) u.dyn = true; }
+      u.q0 = px; u.q1 = py; u.q2 = pz;
+      s.getWorldPosition(_lv); s.getWorldScale(_lw);
+      const top = _lt.copy(_lv).addScaledVector(_lu, Math.abs(_lw.y));
+      _lv.project(camera); top.project(camera);
+      ok = _lv.z <= 1 && _lv.z >= -1;
+      if (ok) {
+        const hpx = Math.abs(top.y - _lv.y) / 2 * r.height;
+        const fs = Math.round(Math.max(14, Math.min(32, hpx * 0.7)));
+        if (s.userData.fs !== fs) { el.style.fontSize = fs + 'px'; s.userData.fs = fs; s.userData.mk = ''; }
+        const wantDot = !!(u.dyn && HUD_ON);
+        if (u.isDot !== wantDot) { u.isDot = wantDot; el.classList.toggle('dot', wantDot); u.mk = ''; if (!wantDot) { el.style.backgroundColor = ''; u.dotCol = null; } }
+        vis.push({ s, el, x: r.left + (_lv.x + 1) / 2 * r.width, y: r.top + (1 - _lv.y) / 2 * r.height });
+      }
+    }
+    if (!ok && s.userData.shown) { el.style.display = 'none'; s.userData.shown = false; }
+  }
+  // วัดขนาดป้าย (วัดใหม่เฉพาะเมื่อข้อความหรือขนาดเปลี่ยน)
+  for (const v of vis) {
+    if (!v.s.userData.shown) { v.el.style.display = 'block'; v.s.userData.shown = true; }
+    // วัดขนาดใหม่เมื่อความยาวข้อความหรือขนาดตัวอักษรเปลี่ยน (ตัวเลขเปลี่ยนทุกเฟรมแต่ความกว้างแทบไม่เปลี่ยน จึงไม่ต้องวัดทุกเฟรม)
+    const mk = v.el.textContent.length + '|' + v.s.userData.fs + (v.s.userData.isDot ? 'd' : '');
+    if (v.s.userData.mk !== mk) {
+      v.s.userData.mk = mk; let w = v.el.scrollWidth;
+      if (w > VW - 12) { const fs2 = Math.max(12, Math.floor(v.s.userData.fs * (VW - 16) / w)); v.el.style.fontSize = fs2 + 'px'; }
+      v.s.userData.w = v.el.offsetWidth; v.s.userData.h = v.el.offsetHeight;
+    }
+    v.w = v.s.userData.w; v.h = v.s.userData.h;
+    v.x = v.w >= VW - 8 ? VW / 2 : Math.max(v.w / 2 + 4, Math.min(VW - v.w / 2 - 4, v.x));   // ไม่ให้ล้นขอบจอ
+  }
+  // จัดไม่ให้ป้ายทับกัน: เลื่อนป้ายที่ชนขึ้นด้านบนทีละนิด
+  vis.sort((a, b) => b.y - a.y);
+  const placed = [];
+  for (const v of vis) {
+    for (let k = 0; k < 12; k++) {
+      const hit = placed.find((p) => Math.abs(p.x - v.x) < (p.w + v.w) / 2 + 2 && Math.abs(p.y - v.y) < (p.h + v.h) / 2 + 2);
+      if (!hit) break;
+      v.y = hit.y - (hit.h + v.h) / 2 - 3;
+    }
+    placed.push(v);
+    v.el.style.transform = `translate(${v.x.toFixed(1)}px, ${v.y.toFixed(1)}px) translate(-50%, -50%)`;
+  }
+  updateHud(vis, nowT);
+}
+
+const loader = new GLTFLoader();
+function loadCar(url, length, fallbackColor) {
+  const holder = new THREE.Group();
+  holder.userData.wheels = [];
+  const fallback = () => {
+    const body = new THREE.Mesh(new THREE.BoxGeometry(length, length * 0.35, length * 0.45), mat(fallbackColor));
+    body.position.y = length * 0.25;
+    holder.add(body);
+  };
+  loader.load(url, (gltf) => {
+    const m = gltf.scene;
+    m.rotation.y = MODEL_YAW;
+    const size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
+    m.scale.setScalar(length / Math.max(size.x, size.z));
+    const b = new THREE.Box3().setFromObject(m);
+    const c = b.getCenter(new THREE.Vector3());
+    m.position.set(-c.x, -b.min.y, -c.z);
+    m.traverse((o) => {
+      if (/wheel/i.test(o.name) && !(o.parent && /wheel/i.test(o.parent.name))) holder.userData.wheels.push(o);
+    });
+    holder.add(m);
+  }, undefined, fallback);
+  return holder;
+}
+function spinWheels(car, amount) { for (const w of car.userData.wheels) w.rotation.x += amount; }
+
+// ---------- กราฟโมเมนตัม–เวลา ----------
+class Graph {
+  constructor(canvas, { tMax, pMax, pStep, fmt, maxSeries = 4, pMin = 0, tStep = 1, tFmt = String, yLabel = 'p (kg·m/s)', xLabel = 't (s)' }) {
+    Object.assign(this, { c: canvas, tMax, pMax, pMin, pStep, tStep, fmt, tFmt, maxSeries, yLabel, xLabel });
+    this.series = [];
+    this._dirty = true;
+    try { new ResizeObserver((en) => { const r = en[0].contentRect; this._w = r.width; this._h = r.height; this._dirty = true; this.draw(); }).observe(canvas); } catch (e) {}
+  }
+  add(color, label, fill) { const s = { color, label, fill, pts: [], tag: null }; this.series.push(s); if (this.series.length > this.maxSeries) this.series.shift(); return s; }
+  clear() { this.series = []; this.draw(); }
+  draw() {
+    // วาดใหม่เฉพาะเมื่อข้อมูลเปลี่ยน (ประหยัดแรงเครื่อง ภาพลื่นขึ้น)
+    const key = [this.pMax, this.pMin, this.tMax, this.pStep, this.tStep, this.series.length].join(',') + '|' + this.series.map((q) => q.pts.length + ':' + (q.pts.length ? q.pts[q.pts.length - 1].join(',') : '') + ':' + (q.tag ? q.tag.text : '') + q.color).join(';');
+    if (!this._dirty && key === this._key) return;
+    // ใช้ขนาดที่จำไว้จาก ResizeObserver ไม่ต้องถามขนาดจากหน้าเว็บทุกครั้ง (ลดการคำนวณผังหน้าใหม่)
+    const c = this.c, w = this._w !== undefined ? this._w : c.clientWidth, h = this._h !== undefined ? this._h : c.clientHeight;
+    if (!w) return;
+    this._key = key; this._dirty = false;
+    const dpr = window.devicePixelRatio || 1;
+    if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    const g = c.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const L = 58, R = 12, T = 12, B = 26;
+    const X = (t) => L + (t / this.tMax) * (w - L - R);
+    const Y = (p) => h - B - ((p - this.pMin) / (this.pMax - this.pMin)) * (h - T - B);
+    g.font = '13px Sarabun, sans-serif';
+    g.strokeStyle = 'rgba(255,255,255,0.12)'; g.fillStyle = '#9fb4d8'; g.lineWidth = 1;
+    const p0 = Math.ceil(this.pMin / this.pStep - 1e-9) * this.pStep;
+    for (let p = p0; p <= this.pMax + 1e-9; p += this.pStep) {
+      g.beginPath(); g.moveTo(L, Y(p)); g.lineTo(w - R, Y(p)); g.stroke();
+      g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(this.fmt(Math.abs(p) < 1e-9 ? 0 : p), L - 6, Y(p));
+    }
+    for (let t = 0; t <= this.tMax + 1e-9; t += this.tStep) {
+      g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(this.tFmt(t), X(t), h - B + 6);
+    }
+    g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(this.yLabel, L + 4, T);
+    g.textAlign = 'right'; g.textBaseline = 'bottom'; g.fillText(this.xLabel, w - R, h - B - 2);
+    g.strokeStyle = '#ffffff'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(L, T); g.lineTo(L, h - B); g.lineTo(w - R, h - B); g.stroke();
+    if (this.pMin < 0) { g.strokeStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.moveTo(L, Y(0)); g.lineTo(w - R, Y(0)); g.stroke(); }
+    for (const s of this.series) {
+      if (s.fill && s.pts.length > 1) {
+        g.fillStyle = s.fill;
+        g.beginPath(); g.moveTo(X(s.pts[0][0]), Y(0));
+        for (const [t, p] of s.pts) g.lineTo(X(t), Y(p));
+        g.lineTo(X(s.pts[s.pts.length - 1][0]), Y(0)); g.closePath(); g.fill();
+      }
+    }
+    for (const s of this.series) {
+      if (s.pts.length < 2) continue;
+      g.strokeStyle = s.color; g.lineWidth = 3; g.lineJoin = 'round';
+      g.beginPath();
+      s.pts.forEach(([t, p], i) => (i ? g.lineTo(X(t), Y(p)) : g.moveTo(X(t), Y(p))));
+      g.stroke();
+      if (s.tag) {
+        g.fillStyle = s.color; g.font = '600 14px Sarabun, sans-serif';
+        g.textAlign = 'right'; g.textBaseline = 'bottom';
+        g.fillText(s.tag.text, Math.max(L + 120, X(s.tag.t) - 4), Y(s.tag.p) - 4);
+        g.font = '13px Sarabun, sans-serif';
+      }
+    }
+  }
+}
+
+// ---------- เสียงประกอบ (สังเคราะห์ ไม่ต้องใช้ไฟล์เสียง) ----------
+const Sound = {
+  ctx: null, on: true,
+  // ปลดล็อกเสียงบน iPhone/Android: เรียกทุกครั้งที่แตะจอ ให้ดังได้แม้เปิดโหมดเงียบ และฟื้นเสียงหลังเปิดกล้อง
+  init() {
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = 'playback';
+      if (!this.ctx) {
+        const c = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        // สายสัญญาณเสียง: นุ่มด้วยตัวกรองเสียงแหลม + เสียงก้องเบา ๆ ให้ฟังสบายหู
+        const comp = c.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3;
+        const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; lp.Q.value = 0.5;
+        this.out = c.createGain(); this.out.gain.value = 1.4;
+        this.out.connect(lp); lp.connect(comp); comp.connect(c.destination);
+        try {
+          const len = Math.floor(c.sampleRate * 1.4), ir = c.createBuffer(2, len, c.sampleRate);
+          for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+          const rev = c.createConvolver(); rev.buffer = ir; const wet = c.createGain(); wet.gain.value = 0.22;
+          lp.connect(rev); rev.connect(wet); wet.connect(comp);
+        } catch (e) {}
+      }
+      if (this.ctx.state !== 'running') this.ctx.resume();
+      const b = this.ctx.createBuffer(1, 1, 22050), s = this.ctx.createBufferSource(); s.buffer = b; s.connect(this.ctx.destination); s.start(0);
+      if (!this.tag) {   // เล่นไฟล์เสียงเงียบผ่านแท็ก audio เพื่อสลับ iPhone เป็นโหมดเล่นสื่อ
+        const n = 4410, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf), w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+        w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+        v.setUint32(24, 44100, true); v.setUint32(28, 88200, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+        this.tag = new Audio(URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }))); this.tag.setAttribute('playsinline', ''); this.tag.loop = true; this.tag.volume = 0.01;
+      }
+      const pr = this.tag.play(); if (pr && pr.catch) pr.catch(() => {});
+    } catch (e) {}
+  },
+  ready() { if (!this.on || !this.ctx) return false; if (this.ctx.state !== 'running') this.ctx.resume(); return true; },
+  // โน้ตเดี่ยว: มีช่วงเริ่มนุ่ม ๆ และสั่นเสียงเล็กน้อยแบบการ์ตูน (square/sawtooth จะถูกเปลี่ยนเป็นเสียงนุ่ม)
+  tone(freq, dur, type = 'sine', vol = 0.2, delay = 0, slideTo = 0, vib = 0) {
+    if (!this.ready()) return;
+    const c = this.ctx, t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
+    o.type = type === 'square' || type === 'sawtooth' ? 'triangle' : type;
+    o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    if (vib) { const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = 9; lg.gain.value = freq * vib; l.connect(lg).connect(o.frequency); l.start(t); l.stop(t + dur + 0.05); }
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * 0.8, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(this.out); o.start(t); o.stop(t + dur + 0.05);
+  },
+  // ระนาดของเล่น: ใส กังวาน น่ารัก
+  bell(freq, delay = 0, vol = 0.22, dur = 0.7) {
+    if (!this.ready()) return;
+    const c = this.ctx, t = c.currentTime + delay;
+    [[1, 1, dur], [4, 0.22, dur * 0.3], [10, 0.06, dur * 0.12]].forEach(([k, a, d]) => {
+      if (freq * k > 15000) return;   // สูงเกินหูได้ยิน ข้ามไป
+      const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(freq * k, t);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * a, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g).connect(this.out); o.start(t); o.stop(t + d + 0.05);
+    });
+  },
+  noise(dur, vol, freq, freqEnd, q = 1, attack = 0.01, type = 'bandpass', delay = 0) {
+    if (!this.ready()) return;
+    const c = this.ctx, t = c.currentTime + delay, len = Math.floor(c.sampleRate * dur);
+    const buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    src.buffer = buf; f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(freqEnd || freq, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(this.out); src.start(t);
+  },
+  // ประกายวิบวับ ✨
+  sparkle(delay = 0, vol = 0.1) { [2093, 2637, 3136, 4186].forEach((f, i) => this.bell(f, delay + i * 0.05, vol, 0.35)); },
+  // ป๊อป! ฟองสบู่แตก
+  pop(delay = 0) { this.tone(500, 0.09, 'sine', 0.3, delay, 1400); },
+  // ลมพ่น = นกหวีดสไลด์ขึ้น "ฟิ้ววว" + ลมเบา ๆ
+  whoosh(dur) { this.tone(500, Math.min(1.2, dur), 'sine', 0.13, 0, 1600, 0.025); this.noise(dur, 0.07, 1400, 500, 0.7, Math.min(0.25, dur * 0.2)); },
+  // ชนของแข็ง = "บ๊อง!" สปริงเด้ง · ชนของนุ่ม = "ปุ๊" นุ่มนิ่ม
+  thud(hard) {
+    if (hard) { this.tone(330, 0.35, 'sine', 0.4, 0, 140, 0.08); this.bell(988, 0, 0.1, 0.3); }
+    else { this.tone(300, 0.18, 'sine', 0.35, 0, 110); this.noise(0.15, 0.06, 500, 200, 0.6, 0.01, 'lowpass'); }
+  },
+  // ตอบถูก: "ติ๊ง-ริ๊ง!" ระนาดไล่ขึ้น + ประกาย
+  ding() { [1047, 1319, 1568].forEach((f, i) => this.bell(f, i * 0.07, 0.22, 0.6)); this.sparkle(0.2, 0.07); },
+  // ตอบผิด: ทรอมโบนการ์ตูน "วา-วา-ว้าาา" เบา ๆ ไม่ดุ
+  buzz() { [[392, 0.18], [370, 0.18], [349, 0.5]].reduce((t, [f, d]) => { this.tone(f, d, 'triangle', 0.15, t, f * 0.94, d > 0.3 ? 0.03 : 0); return t + d * 0.95; }, 0); },
+  // ผ่านด่าน: ทำนองของเล่นสดใส แล้วปิดด้วยคอร์ด + ประกาย
+  fanfare() {
+    [[784, 0], [784, 0.12], [1047, 0.24], [988, 0.42], [1047, 0.54], [1319, 0.7]].forEach(([f, t]) => this.bell(f, t, 0.22, 0.45));
+    [1047, 1319, 1568].forEach((f) => this.bell(f, 0.9, 0.13, 1.4));
+    this.sparkle(0.95, 0.08); this.pop(0.88);
+  },
+  // รถของเล่น: แตร "ปู๊น ปู๊น" แล้วล้อหมุนเบา ๆ
+  vroom(dur) {
+    if (!this.ready()) return;
+    this.tone(660, 0.1, 'triangle', 0.12, 0); this.tone(660, 0.14, 'triangle', 0.12, 0.14);
+    const c = this.ctx, t = c.currentTime + 0.2, g = c.createGain(), f = c.createBiquadFilter(), D = Math.max(0.3, dur - 0.2);
+    f.type = 'lowpass'; f.frequency.value = 700;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.12); g.gain.setValueAtTime(0.05, t + Math.max(0.15, D - 0.25)); g.gain.exponentialRampToValueAtTime(0.0001, t + D);
+    g.connect(f).connect(this.out);
+    [0, 5].forEach((det) => { const o = c.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(140 + det, t); o.frequency.exponentialRampToValueAtTime(240 + det, t + D); o.connect(g); o.start(t); o.stop(t + D + 0.05); });
+  },
+};
+window.__Sound = Sound;
+
+
+// ---------- ทดลองซ้ำ 3 ครั้งแล้วหาค่าเฉลี่ย ----------
+// ผลแต่ละครั้งแกว่งเล็กน้อยแบบสุ่ม (ประมาณ ±pct) เหมือนการทดลองจริง เช่น แรงผลักรถแต่ละครั้งไม่เท่ากันเป๊ะ
+function jitter(pct) { let u = 0; for (let i = 0; i < 6; i++) u += Math.random(); const z = Math.max(-2, Math.min(2, (u - 3) / 0.707)); return 1 + z * pct / 2; }
+// นับครั้งที่ของชุดค่าเดียวกัน (1→2→3 แล้ววนใหม่)
+function trialCounter() { const m = new Map(); return { next(key) { const n = (m.get(key) || 0) % 3 + 1; m.set(key, n); return n; }, clear() { m.clear(); } }; }
+// แทรกแถวค่าเฉลี่ยหลังครบ 3 ครั้ง: rows = [{key, n, v:[ค่าตัวเลข...]}]  คืน [{...row} หรือ {avg:true, key, v}]
+function withAverages(rows) {
+  const out = [], buf = new Map();
+  for (const r of rows) {
+    out.push(r);
+    if (r.n === 1) buf.set(r.key, [r]); else buf.set(r.key, [...(buf.get(r.key) || []), r]);
+    const g = buf.get(r.key);
+    if (r.n === 3 && g.length === 3) out.push({ avg: true, key: r.key, label: r.label, v: r.v.map((_, i) => typeof r.v[i] === 'number' ? g.reduce((s, x) => s + x.v[i], 0) / 3 : r.v[i]) });
+  }
+  return out;
+}
+const TRIAL_CSS = 'background:#3a3216;color:#ffd91a;font-weight:700';
+
+// ---------- พลุกระดาษ ----------
+function confetti() {
+  const c = $('confetti'), g = c.getContext('2d');
+  c.width = innerWidth; c.height = innerHeight;
+  const colors = ['#33d9ff', '#ffd91a', '#ff7326', '#4ade80', '#ff6fa8', '#ffffff'];
+  const ps = Array.from({ length: 160 }, () => ({ x: c.width / 2, y: c.height * 0.45, vx: (Math.random() - 0.5) * 14,
+    vy: -Math.random() * 16 - 4, r: Math.random() * 6 + 4, a: Math.random() * 6, va: (Math.random() - 0.5) * 0.4, col: colors[Math.floor(Math.random() * colors.length)] }));
+  const t0 = performance.now();
+  (function frame(now) {
+    g.clearRect(0, 0, c.width, c.height);
+    for (const p of ps) { p.vy += 0.45; p.x += p.vx; p.y += p.vy; p.a += p.va;
+      g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.fillStyle = p.col; g.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); g.restore(); }
+    if (now - t0 < 3200) requestAnimationFrame(frame); else g.clearRect(0, 0, c.width, c.height);
+  })(t0);
+}
+
+// ---------- สโลว์โมชัน ----------
+let timeScale = 1;
+$('slowBtn').onclick = () => {
+  timeScale = timeScale === 1 ? 0.25 : 1;
+  $('slowBtn').classList.toggle('on', timeScale !== 1);
+  $('slowBtn').textContent = timeScale === 1 ? '🐢 ช้า' : '🐢 ช้า 4 เท่า';
+};
+['pointerdown', 'touchend', 'click'].forEach((ev) => document.addEventListener(ev, () => Sound.init(), { passive: true, capture: true }));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) Sound.init(); });
+$('soundBtn').onclick = () => { Sound.init(); Sound.on = !Sound.on; $('soundBtn').textContent = Sound.on ? '🔊' : '🔇'; };
+
+// ================= ✨ ลูกเล่นว้าว =================
+// 🎬 มุมกล้องภาพยนตร์: ตอนชนจะสโลว์โมชัน + แสงวาบ + จอสั่น + กล้องโคจรรอบจุดชน (โหมด 3 มิติ)
+// 🗣️ พากย์ผล: อ่านข้อสรุปผลการทดลองออกเสียงอัตโนมัติ · 📸 ถ่ายภาพผล · 📋 คัดลอกตารางผล
+const FX = { cine: true, narr: false, scale: 1, t: -1, lastHit: -1e9, view: null, off0: null, shot: false };
+try { FX.cine = localStorage.getItem('fxCine') !== '0'; FX.narr = localStorage.getItem('fxNarr') === '1'; } catch (e) {}
+(function fxUI() {
+  const st = document.createElement('style');
+  st.textContent = `
+  #fxMenu { position: fixed; z-index: 35; left: 12px; top: calc(env(safe-area-inset-top, 0px) + 98px); display: none; flex-direction: column; gap: 6px;
+    background: rgba(15,22,40,0.96); border: 2px solid #c084fc; border-radius: 16px; padding: 10px; width: min(300px, calc(100vw - 24px)); box-shadow: 0 8px 28px rgba(0,0,0,0.5); }
+  #fxMenu button { font: inherit; font-size: 15px; color: #fff; background: #26324f; border: 0; border-radius: 12px; padding: 10px 12px; text-align: left; cursor: pointer; }
+  #fxMenu button.on { background: #6d28d9; }
+  #fxMenu .t { font-size: 13px; color: #c4b5fd; padding: 0 4px; }
+  #fxBtn { border-color: #c084fc !important; }
+  #fxTitle { position: fixed; z-index: 14; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 104px); transform: translate(-50%, 10px) scale(0.96); opacity: 0; pointer-events: none;
+    font-weight: 800; font-size: 19px; color: #fff; text-align: center; padding: 8px 18px; border-radius: 16px; max-width: 86vw;
+    background: linear-gradient(90deg, rgba(37,99,235,0.85), rgba(124,58,237,0.85)); box-shadow: 0 8px 30px rgba(0,0,0,0.45); transition: opacity 0.35s, transform 0.45s cubic-bezier(.2,.9,.25,1.1); }
+  #fxTitle.on { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  @media (orientation: landscape) and (min-aspect-ratio: 5/4) { #fxTitle { left: calc((100% - min(46vw, 440px)) / 2); } }
+  #panel .info, #panel .msg, #panel table { contain: content; }
+  #fxFlash { position: fixed; inset: 0; z-index: 11; pointer-events: none; opacity: 0;
+    background: radial-gradient(circle at 50% 42%, rgba(255,255,255,0.9), rgba(255,230,120,0.35) 30%, rgba(255,255,255,0) 65%); }
+  #fxFlash.go { animation: fxFl 0.45s ease-out; }
+  @keyframes fxFl { 0% { opacity: 0.95; } 100% { opacity: 0; } }
+  .fxShake #ar, .fxShake #lblLayer { animation: fxSh 0.4s; }
+  @keyframes fxSh { 0%,100% { transform: translate(0,0); } 20% { transform: translate(-7px,3px); } 40% { transform: translate(6px,-4px); } 60% { transform: translate(-4px,2px); } 80% { transform: translate(3px,-1px); } }
+  #fxBars::before, #fxBars::after { content: ''; position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 11; transition: height 0.3s; }
+  #fxBars::before { top: 0; } #fxBars::after { bottom: 0; }
+  #fxBars.on::before, #fxBars.on::after { height: 7vh; }
+  #fxSlowTag { position: fixed; z-index: 12; left: 50%; bottom: calc(44vh + 14px); transform: translateX(-50%); font-weight: 800; font-size: 22px; color: #ffd91a;
+    text-shadow: 0 2px 6px #000; letter-spacing: 0.06em; white-space: nowrap; opacity: 0; transition: opacity 0.25s; pointer-events: none; }
+  #fxSlowTag.on { opacity: 1; }
+  #fxShot { position: fixed; inset: 0; z-index: 50; display: none; background: rgba(5,10,20,0.85); align-items: center; justify-content: center; flex-direction: column; gap: 10px; padding: 14px; }
+  #fxShot img { max-width: 100%; max-height: 68vh; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,0.6); -webkit-touch-callout: default; }
+  #fxShot .row2 { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  #fxShot button, #fxShot a { font: inherit; font-size: 16px; color: #fff; background: #2563eb; border: 0; border-radius: 12px; padding: 10px 16px; text-decoration: none; cursor: pointer; }
+  #fxShot .muted { color: #cbd5e1; font-size: 14px; text-align: center; }`;
+  document.head.appendChild(st);
+  const fl = document.createElement('div'); fl.id = 'fxFlash'; document.body.appendChild(fl);
+  // ป้ายชื่อฉากลอยขึ้นตอนเปลี่ยนฉาก (หายเองใน 1.4 วินาที)
+  const tc = document.createElement('div'); tc.id = 'fxTitle'; document.body.appendChild(tc);
+  let tcT = 0, tcLast = '';
+  new MutationObserver(() => {
+    const t = ($('panelTitle') && $('panelTitle').textContent.trim()) || '';
+    if (!t || t === tcLast || $('panel').style.display === 'none' || getComputedStyle($('panel')).display === 'none') return;
+    tcLast = t; tc.textContent = t; tc.classList.remove('on'); void tc.offsetWidth; tc.classList.add('on');
+    clearTimeout(tcT); tcT = setTimeout(() => tc.classList.remove('on'), 1400);
+  }).observe($('panelTitle'), { childList: true, characterData: true, subtree: true });
+  const bars = document.createElement('div'); bars.id = 'fxBars'; document.body.appendChild(bars);
+  const tag = document.createElement('div'); tag.id = 'fxSlowTag'; tag.textContent = 'SLOW MOTION'; document.body.appendChild(tag);
+  const shot = document.createElement('div'); shot.id = 'fxShot'; document.body.appendChild(shot);
+  const menu = document.createElement('div'); menu.id = 'fxMenu'; document.body.appendChild(menu);
+  const btn = document.createElement('button'); btn.id = 'fxBtn'; btn.textContent = '✨'; btn.title = 'ลูกเล่นว้าว';
+  $('tools').appendChild(btn);
+  const paint = () => {
+    menu.innerHTML = `<div class="t">✨ ลูกเล่นว้าว</div>
+      <button id="fxCine" class="${FX.cine ? 'on' : ''}">🎬 มุมกล้องภาพยนตร์ตอนชน: ${FX.cine ? 'เปิด' : 'ปิด'}</button>
+      <button id="fxNarr" class="${FX.narr ? 'on' : ''}">🗣️ พากย์ผลการทดลองอัตโนมัติ: ${FX.narr ? 'เปิด' : 'ปิด'}</button>
+      <button id="fxSnap">📸 ถ่ายภาพผลการทดลอง (ไว้แปะใบกิจกรรม/นำเสนอ)</button>
+      <button id="fxCopy">📋 คัดลอกตารางผล (วางใน Excel / Google Sheets)</button>
+      <button id="fxHud" class="${HUD_ON ? 'on' : ''}">🏷️ ตัวเลขของวัตถุที่เคลื่อนที่: ${HUD_ON ? 'แถบสรุปด้านล่าง (ไม่บังฉาก)' : 'ติดบนวัตถุ'}</button>`;
+    $('fxCine').onclick = () => { FX.cine = !FX.cine; try { localStorage.setItem('fxCine', FX.cine ? '1' : '0'); } catch (e) {} paint(); };
+    $('fxNarr').onclick = () => { FX.narr = !FX.narr; try { localStorage.setItem('fxNarr', FX.narr ? '1' : '0'); } catch (e) {} paint(); if (FX.narr) KIT.speak('เปิดการพากย์ผลแล้ว', true); };
+    $('fxSnap').onclick = () => { menu.style.display = 'none'; FX.shot = true; };
+    $('fxCopy').onclick = () => { menu.style.display = 'none'; fxCopy(); };
+    $('fxHud').onclick = () => { HUD_ON = !HUD_ON; try { localStorage.setItem('arHud', HUD_ON ? '1' : '0'); } catch (e) {} paint(); };
+  };
+  btn.onclick = (e) => { e.stopPropagation(); paint(); menu.style.display = menu.style.display === 'flex' ? 'none' : 'flex'; };
+  document.addEventListener('pointerdown', (e) => { if (menu.style.display === 'flex' && !menu.contains(e.target) && e.target !== btn) menu.style.display = 'none'; });
+  // 🗣️ พากย์ผล: ฟังข้อความสรุปผลที่เปลี่ยนไปในแผงควบคุม
+  let narrT = 0;
+  const watch = document.querySelectorAll('#panel .msg, #c1Pred, #e2Pred, #objQ, #qFeed');
+  const mo = new MutationObserver((list) => {
+    if (!FX.narr) return;
+    const el = list[list.length - 1].target.nodeType === 1 ? list[list.length - 1].target : list[list.length - 1].target.parentElement;
+    const box = el && el.closest('.msg, #c1Pred, #e2Pred, #objQ, #qFeed'); if (!box || !box.offsetParent) return;
+    const txt = box.innerText.trim(); if (!txt || txt === box._said) return;
+    clearTimeout(narrT); narrT = setTimeout(() => { box._said = txt; KIT.speak(txt.replace(/^🤔\s*/, ''), true); }, 700);
+  });
+  watch.forEach((w) => mo.observe(w, { childList: true, characterData: true, subtree: true }));
+})();
+// เวลาในฉาก: ช้าลงตอนชน แล้วค่อย ๆ กลับมาปกติ
+function fxStep(raw) {
+  if (FX.t < 0) return 1;
+  FX.t += raw;
+  const T = 1.5, R = 0.5;   // ช้า 1.5 วินาที แล้วค่อย ๆ เร็วขึ้นใน 0.5 วินาที
+  FX.scale = FX.t < T ? 0.18 : FX.t < T + R ? 0.18 + 0.82 * (FX.t - T) / R : 1;
+  const V = FX.view;
+  if (V && FX.off0) {   // กล้องโคจรรอบจุดชนแล้วกลับที่เดิม
+    const k = Math.min(1, FX.t / (T + R)), a = 0.55 * Math.sin(Math.PI * k), z = 1 - 0.18 * Math.sin(Math.PI * k);
+    const o = FX.off0.clone().multiplyScalar(z).applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
+    V.camera.position.copy(V.controls.target).add(o);
+  }
+  if (FX.t >= T + R) { FX.t = -1; FX.scale = 1; FX.off0 = null; $('fxBars').classList.remove('on'); $('fxSlowTag').classList.remove('on'); }
+  return FX.scale;
+}
+function fxImpact(hard) {
+  if (!FX.cine) return;
+  const now = performance.now();
+  const fl = $('fxFlash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+  if (hard) { document.documentElement.classList.remove('fxShake'); void document.documentElement.offsetWidth; document.documentElement.classList.add('fxShake'); setTimeout(() => document.documentElement.classList.remove('fxShake'), 450); }
+  if (now - FX.lastHit < 4000 || FX.t >= 0) return;   // สโลว์โมชันไม่ถี่เกินไป
+  FX.lastHit = now; FX.t = 0;
+  $('fxBars').classList.add('on'); $('fxSlowTag').classList.add('on');
+  if (FX.view) FX.off0 = FX.view.camera.position.clone().sub(FX.view.controls.target);
+}
+{ const _thud = Sound.thud.bind(Sound); Sound.thud = (hard) => { _thud(hard); try { fxImpact(hard); } catch (e) {} }; }
+document.addEventListener('pointerdown', (e) => { if (FX.off0 && e.target.tagName === 'CANVAS') FX.off0 = null; }, true);   // ผู้ใช้หมุนเองระหว่างโคจร = หยุดโคจร
+// 📋 คัดลอกตารางผลของฉากที่เปิดอยู่
+function fxCopy() {
+  const tabs = [...document.querySelectorAll('#panel table')].filter((t) => t.offsetParent && t.rows.length > 1);
+  if (!tabs.length) { KIT.toast('ยังไม่มีตารางผลในฉากนี้ ลองทำการทดลองก่อนนะ'); return; }
+  const txt = tabs.map((t) => [...t.rows].map((r) => [...r.cells].map((c) => c.innerText.replace(/\s+/g, ' ').trim()).join('\t')).join('\n')).join('\n\n');
+  const done = () => KIT.toast('📋 คัดลอกตารางแล้ว นำไปวางใน Excel, Google Sheets หรือ LINE ได้เลย');
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, () => fallback());
+  else fallback();
+  function fallback() { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) {} ta.remove(); }
+}
+// 📸 ถ่ายภาพ: เรียกหลังวาดภาพในเฟรมเดียวกัน (ภาพจาก WebGL ยังอยู่ครบ)
+function fxAfterRender(renderer) {
+  if (!FX.shot) return;
+  FX.shot = false;
+  try {
+    const W = innerWidth, H = innerHeight, p = $('panel');
+    let R = { x: 0, y: 92, w: W, h: H - 92 };
+    if (p && getComputedStyle(p).display !== 'none') { const pr = p.getBoundingClientRect(); if (pr.height >= H * 0.85 && pr.left > W * 0.3) R.w = pr.left; else R.h = Math.max(160, pr.top - R.y); }
+    const s = 2, head = 62;
+    const title = ($('panelTitle') && $('panelTitle').textContent) || document.title;
+    let res = '';
+    const act = [...document.querySelectorAll('#panel .msg, #panel .info')].filter((e) => e.offsetParent && e.innerText.trim());
+    if (act.length) res = (act.find((e) => e.classList.contains('msg')) || act[0]).innerText.trim().replace(/\n+/g, ' · ');
+    const hudTxt = [...document.querySelectorAll('#hud .hi span')].map((e) => e.textContent).join(' · ');
+    if (hudTxt && document.getElementById('hud').style.display !== 'none') res = hudTxt + (res ? ' · ' + res : '');
+    const g0 = document.createElement('canvas').getContext('2d'); g0.font = '600 15px Sarabun, sans-serif';
+    const lines = []; let cur = '';
+    for (const w of res.split(' ')) { if (g0.measureText(cur + ' ' + w).width > R.w - 28) { lines.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; if (lines.length >= 4) break; }
+    if (cur && lines.length < 4) lines.push(cur);
+    const foot = 30 + lines.length * 21;
+    const c = document.createElement('canvas'); c.width = R.w * s; c.height = (head + R.h + foot) * s;
+    const g = c.getContext('2d'); g.scale(s, s);
+    g.fillStyle = '#0f1628'; g.fillRect(0, 0, R.w, head + R.h + foot);
+    const vid = document.querySelector('#ar video');
+    if (vid && vid.readyState >= 2) { const vr = vid.getBoundingClientRect(); g.drawImage(vid, vr.left - R.x, vr.top - R.y + head, vr.width, vr.height); }
+    const cr = renderer.domElement.getBoundingClientRect();
+    g.save(); g.beginPath(); g.rect(0, head, R.w, R.h); g.clip();
+    g.drawImage(renderer.domElement, cr.left - R.x, cr.top - R.y + head, cr.width, cr.height);
+    document.querySelectorAll('#lblLayer .lbl').forEach((el) => {
+      if (el.style.display === 'none') return;
+      const b = el.getBoundingClientRect(), cs = getComputedStyle(el);
+      const x = b.left - R.x, y = b.top - R.y + head;
+      if (el.classList.contains('dot')) { g.fillStyle = cs.backgroundColor; g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.arc(x + b.width / 2, y + b.height / 2, 7, 0, Math.PI * 2); g.fill(); g.stroke(); return; }
+      g.fillStyle = 'rgba(6,10,22,0.94)'; g.beginPath(); g.roundRect(x, y, b.width, b.height, b.height * 0.4); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 1.5; g.stroke();
+      g.fillStyle = cs.color; g.font = `700 ${cs.fontSize} Sarabun, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(el.textContent, x + b.width / 2, y + b.height / 2 + 1);
+    });
+    g.restore();
+    const grd = g.createLinearGradient(0, 0, R.w, 0); grd.addColorStop(0, '#1d4ed8'); grd.addColorStop(1, '#7c3aed');
+    g.fillStyle = grd; g.fillRect(0, 0, R.w, head);
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.font = '700 19px Sarabun, sans-serif'; g.fillText(title, 14, 27);
+    const d = new Date(), two = (n) => String(n).padStart(2, '0');
+    g.font = '14px Sarabun, sans-serif'; g.fillStyle = '#dbeafe';
+    g.fillText(`STEM-AR ฟิสิกส์ ม.4 · ${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear() + 543} ${two(d.getHours())}:${two(d.getMinutes())}`, 14, 50);
+    g.fillStyle = '#1a2338'; g.fillRect(0, head + R.h, R.w, foot);
+    g.fillStyle = '#ffd91a'; g.font = '700 14px Sarabun, sans-serif'; g.fillText('ผลการทดลอง', 14, head + R.h + 20);
+    g.fillStyle = '#e2e8f0'; g.font = '600 15px Sarabun, sans-serif';
+    lines.forEach((l, i) => g.fillText(l, 14, head + R.h + 40 + i * 21));
+    const url = c.toDataURL('image/png');
+    const box = $('fxShot');
+    box.innerHTML = `<img alt="ภาพผลการทดลอง" src="${url}"><div class="muted">iPhone: กดค้างที่ภาพ แล้วเลือก “บันทึกลงในรูปภาพ” · Android: กดปุ่มบันทึก</div>
+      <div class="row2"><button id="fxShare">📤 แชร์ / บันทึก</button><a id="fxDl" download="ผลการทดลอง_AR.png" href="${url}">⬇️ ดาวน์โหลด</a><button id="fxClose" style="background:#475569">ปิด</button></div>`;
+    box.style.display = 'flex'; Sound.init(); Sound.pop();
+    $('fxClose').onclick = () => { box.style.display = 'none'; };
+    $('fxShare').onclick = async () => {
+      try { const blob = await (await fetch(url)).blob(), file = new File([blob], 'ผลการทดลอง_AR.png', { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: title }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+      $('fxDl').click();
+    };
+  } catch (e) { KIT.toast('ถ่ายภาพไม่สำเร็จ ลองใหม่อีกครั้ง'); }
+}
+
+// ---------- ฉาก A: โมเมนตัม ----------
+function buildSceneA(root) {
+  const S = { mode: 'mom', truckM: 8000, truckV: 10, sedanM: 1200, sedanV: 10, mul: 1,
+    force: { running: false, t: 0, v: 0, p: 0, s: 0, next: 0, series: null, slope: false },
+    runs: [], cnt: trialCounter(), log: [], ball: { running: false, phase: 'idle', x: -0.55, vel: 0, bounced: false, soft: false, kind: 2, wall: 0, v: 4, reb: 0, tc: 0, s: 0, F: 0, runs: [], series: null, cur: null } };
+
+  const road = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.01, 0.8), mat(0x3a4150));
+  root.add(road);
+  for (const z of [0]) {
+    const line = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.012, 0.012), mat(0xffffff));
+    line.position.set(0, 0.002, z); root.add(line);
+  }
+  const truck = loadCar('./models/truck.glb', 0.42, 0x3cb371);
+  const sedan = loadCar('./models/sedan.glb', 0.32, 0x3c78d8);
+  root.add(truck, sedan);
+  const truckArrow = makeArrow(0x33d9ff), sedanArrow = makeArrow(0x33d9ff);
+  const forceArrow = makeArrow(0xff3333), dpArrow = makeArrow(0xffd91a);
+  const truckLabel = makeLabel('#33d9ff'), sedanLabel = makeLabel('#33d9ff');
+  const forceLabel = makeLabel('#ff6b6b', 0.45), dpLabel = makeLabel('#ffd91a', 0.5);
+  root.add(truckArrow, sedanArrow, forceArrow, dpArrow, truckLabel, sedanLabel, forceLabel, dpLabel);
+
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.4, 0.6), mat(0x8a8a8a));
+  wall.position.set(0.6, 0.2, 0);
+  const foam = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.4, 0.6), mat(0xf2c94c, { roughness: 0.95 }));
+  foam.position.set(0.65, 0.2, 0);
+  const wallForce = makeArrow(0xff3333), wallForceLabel = makeLabel('#ff6b6b', 0.5);
+  root.add(foam, wallForce, wallForceLabel);
+  const ballGraph = new Graph($('ballGraph'), { tMax: 0.25, tStep: 0.05, tFmt: (t) => t.toFixed(2), pMax: 700, pStep: 100, fmt: N, yLabel: 'F (N)', maxSeries: 3 });
+  // ตัวเลือกลูกบอล (มวลจริงโดยประมาณ) และผนัง (เวลาที่สัมผัสกัน Δt)
+  const BALLS = [
+    { n: 'ลูกเทนนิส', m: 0.06, r: 0.035, c: 0xd4f04a },
+    { n: 'ลูกวอลเลย์บอล', m: 0.27, r: 0.055, c: 0xf5f0e6 },
+    { n: 'ลูกบอล', m: 0.5, r: 0.06, c: 0xff8c1a },
+    { n: 'ลูกบอลถ่วงน้ำหนัก', m: 2, r: 0.065, c: 0x8b5a2b },
+  ];
+  const WALLS = [
+    { n: 'คอนกรีต', dt: 0.01, soft: false, c: 0x8a8a8a, col: '#ff3333' },
+    { n: 'ไม้อัด', dt: 0.02, soft: false, c: 0xb7854b, col: '#ff7326' },
+    { n: 'ยางกันชน', dt: 0.05, soft: true, c: 0x2b2b2b, col: '#c77dff' },
+    { n: 'ฟองน้ำ', dt: 0.2, soft: true, c: 0xf2c94c, col: '#4ade80' },
+    { n: 'เบาะยิมนาสติก', dt: 0.3, soft: true, c: 0x3b82f6, col: '#33d9ff' },
+  ];
+  const HARD_DT = 0.01, SOFT_DT = 0.2;
+  // ความเร็วหลังชน: เด้งกลับเท่าเดิม · เด้งกลับช้าลง (4 → 3 m/s ตามตัวอย่างที่ 2) · หยุดติดผนัง
+  const REBS = [{ n: 'เด้งกลับเท่าเดิม', k: 1 }, { n: 'เด้งกลับช้าลง (¾ เท่า)', k: 0.75 }, { n: 'หยุดติดผนัง', k: 0 }];
+  const vOut = () => +(S.ball.v * REBS[S.ball.reb].k).toFixed(2);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), mat(0xff8c1a)); ball.scale.setScalar(0.06);
+  const ballNow = makeArrow(0x33d9ff), ballBefore = makeArrow(0x33d9ff), ballDp = makeArrow(0xffd91a);
+  ballBefore.setOpacity(0.35);
+  const ballLabel = makeLabel('#33d9ff', 0.45), ballDpLabel = makeLabel('#ffd91a', 0.55);
+  root.add(wall, ball, ballNow, ballBefore, ballDp, ballLabel, ballDpLabel);
+
+  truck.position.set(-0.6, 0, -0.18);
+  sedan.position.set(-0.3, 0, 0.18);
+
+  const graph = new Graph($('forceGraph'), { tMax: 4, pMax: 18000, pStep: 3000, fmt: N });
+
+  // ----- วัตถุรอบตัว: เทียบโมเมนตัมของสิ่งของในชีวิตจริง -----
+  const OBJS = [
+    { n: 'ลูกปิงปอง', m: 0.0027, v: 20, vmax: 30, st: 1 },
+    { n: 'ลูกเทนนิส (เสิร์ฟ)', m: 0.058, v: 50, vmax: 70, st: 1 },
+    { n: 'ลูกฟุตบอล', m: 0.43, v: 25, vmax: 35, st: 1 },
+    { n: 'ลูกโบว์ลิ่ง', m: 7, v: 8, vmax: 10, st: 0.5 },
+    { n: 'เต่าบก', m: 3, v: 0.2, vmax: 0.5, st: 0.05 },
+    { n: 'นักเรียนวิ่ง', m: 50, v: 6, vmax: 10, st: 0.5 },
+    { n: 'จักรยาน+คน', m: 70, v: 5, vmax: 12, st: 0.5 },
+    { n: 'มอเตอร์ไซค์+คน', m: 200, v: 15, vmax: 30, st: 1 },
+    { n: 'รถเก๋ง', m: 1200, v: 15, vmax: 40, st: 1 },
+    { n: 'รถบรรทุก', m: 8000, v: 10, vmax: 30, st: 1 },
+  ];
+  const fmtM = (m) => m < 0.01 ? m.toFixed(4) : m < 1 ? +m.toFixed(3) + '' : N(m);
+  const fmtP = (p) => p < 0.1 ? p.toFixed(3) : p < 10 ? p.toFixed(2) : N(p);
+  function person(col) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.07, 4, 10), mat(col)); body.position.y = 0.08; g.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.022, 14, 10), mat(0xf1c27d)); head.position.y = 0.155; g.add(head);
+    return g;
+  }
+  function wheelPair(g, r, x0, x1, tube = 0.007) {
+    for (const x of [x0, x1]) { const w = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 8, 24), mat(0x222222)); w.position.set(x, r, 0); g.add(w); }
+  }
+  function makeObj(k) {
+    const g = new THREE.Group();
+    const ballOf = (r, c, rough = 0.5) => { const b = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), mat(c, { roughness: rough })); b.position.y = r; g.add(b); };
+    if (k === 0) ballOf(0.022, 0xffffff, 0.3);
+    else if (k === 1) ballOf(0.03, 0xd4f04a, 0.9);
+    else if (k === 2) { ballOf(0.055, 0xffffff); const p = new THREE.Mesh(new THREE.SphereGeometry(0.0565, 6, 4), new THREE.MeshBasicMaterial({ color: 0x111111, wireframe: true })); p.position.y = 0.055; g.add(p); }
+    else if (k === 3) ballOf(0.065, 0x1e3a8a, 0.25);
+    else if (k === 4) {
+      const sh = new THREE.Mesh(new THREE.SphereGeometry(0.06, 20, 12), mat(0x4d7c0f)); sh.scale.set(1.2, 0.55, 0.9); sh.position.y = 0.035; g.add(sh);
+      const hd = new THREE.Mesh(new THREE.SphereGeometry(0.02, 12, 8), mat(0x84a83a)); hd.position.set(0.085, 0.03, 0); g.add(hd);
+    } else if (k === 5) g.add(person(0x2563eb));
+    else if (k === 6) {
+      wheelPair(g, 0.045, -0.06, 0.06);
+      const fr = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.008, 0.008), mat(0xdc2626)); fr.position.y = 0.07; g.add(fr);
+      const pp = person(0x16a34a); pp.scale.setScalar(0.85); pp.position.set(-0.01, 0.04, 0); g.add(pp);
+    } else if (k === 7) {
+      wheelPair(g, 0.042, -0.075, 0.075, 0.014);
+      const bd = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.04, 0.04), mat(0xdc2626)); bd.position.y = 0.075; g.add(bd);
+      const pp = person(0x111827); pp.scale.setScalar(0.85); pp.position.set(-0.01, 0.06, 0); g.add(pp);
+    } else if (k === 8) g.add(loadCar('./models/sedan.glb', 0.3, 0x3c78d8));
+    else g.add(loadCar('./models/truck.glb', 0.4, 0x3cb371));
+    return g;
+  }
+  const OB = { a: 8, b: 2, va: OBJS[8].v, vb: OBJS[2].v, objs: [null, null], quiz: null, score: 0, n: 0 };
+  const objRoot = new THREE.Group(); root.add(objRoot); objRoot.visible = false;
+  const objArrows = [makeArrow(0x33d9ff), makeArrow(0xffa94d)], objLabels = [makeLabel('#33d9ff', 0.7), makeLabel('#ffa94d', 0.7)];
+  objRoot.add(...objArrows, ...objLabels);
+  const OZ = [-0.2, 0.16];
+  function setObj(slot, k) {
+    if (OB.objs[slot]) objRoot.remove(OB.objs[slot]);
+    const o = makeObj(k); o.scale.setScalar(k >= 8 ? 1 : 1.6); o.position.set(-0.7, 0, OZ[slot]); objRoot.add(o); OB.objs[slot] = o;
+    const sl = $(slot ? 'oVb' : 'oVa'), d = OBJS[k];
+    sl.max = d.vmax; sl.step = d.st; sl.value = d.v;
+    if (slot) { OB.b = k; OB.vb = d.v; } else { OB.a = k; OB.va = d.v; }
+  }
+  const chipsOf = (id, slot) => {
+    $(id).innerHTML = OBJS.map((o, i) => `<button data-i="${i}">${o.n}</button>`).join('');
+    $(id).querySelectorAll('button').forEach((x) => x.onclick = () => { setObj(slot, +x.dataset.i); OB.quiz = null; $('objQ').innerHTML = ''; refreshObj(); });
+  };
+  chipsOf('objA', 0); chipsOf('objB', 1);
+  $('oVa').oninput = (e) => { OB.va = +e.target.value; refreshObj(); };
+  $('oVb').oninput = (e) => { OB.vb = +e.target.value; refreshObj(); };
+  setObj(0, OB.a); setObj(1, OB.b);
+  function drawObjBars(pa, pb, reveal = true) {
+    const c = $('objBars'), w = c.clientWidth, h = c.clientHeight; if (!w) return;
+    const dpr = window.devicePixelRatio || 1; c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+    const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    const mx = Math.max(pa, pb, 1e-9), L = 92, Rr = 14;
+    [[OBJS[OB.a].n, pa, '#33d9ff', 18], [OBJS[OB.b].n, pb, '#ffa94d', 64]].forEach(([n, p, col, y]) => {
+      g.font = '13px Sarabun, sans-serif'; g.fillStyle = '#cfe0ff'; g.textAlign = 'right'; g.textBaseline = 'middle';
+      g.fillText(n.length > 12 ? n.slice(0, 12) + '…' : n, L - 6, y + 13);
+      g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(L, y, w - L - Rr, 26);
+      if (reveal) { g.fillStyle = col; g.fillRect(L, y, Math.max(2, (w - L - Rr) * p / mx), 26);
+        g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = '600 14px Sarabun, sans-serif'; g.fillText(`p = ${fmtP(p)} kg·m/s`, L + 6, y + 13); }
+      else { g.fillStyle = '#ffd91a'; g.textAlign = 'center'; g.font = '600 14px Sarabun, sans-serif'; g.fillText('?', (L + w - Rr) / 2, y + 13); }
+    });
+  }
+  function refreshObj() {
+    const A = OBJS[OB.a], B = OBJS[OB.b], pa = A.m * OB.va, pb = B.m * OB.vb;
+    $('objA').querySelectorAll('button').forEach((x) => x.classList.toggle('on', +x.dataset.i === OB.a));
+    $('objB').querySelectorAll('button').forEach((x) => x.classList.toggle('on', +x.dataset.i === OB.b));
+    const hide = !!(OB.quiz && !OB.quiz.done);
+    $('oVaLab').textContent = `${A.n}  m = ${fmtM(A.m)} kg   v = ${OB.va} m/s (${N(OB.va * 3.6)} km/h)`;
+    $('oVbLab').textContent = `${B.n}  m = ${fmtM(B.m)} kg   v = ${OB.vb} m/s (${N(OB.vb * 3.6)} km/h)`;
+    let s;
+    if (hide) s = 'ลองคำนวณ p = mv ในใจ แล้วเลือกคำตอบด้านล่าง';
+    else {
+      s = `p = mv   ${A.n} = ${fmtM(A.m)} × ${OB.va} = <b>${fmtP(pa)}</b> kg·m/s<br>p = mv   ${B.n} = ${fmtM(B.m)} × ${OB.vb} = <b>${fmtP(pb)}</b> kg·m/s<br>`;
+      const big = Math.max(pa, pb), small = Math.min(pa, pb);
+      if (big < 1e-9) s += 'หยุดนิ่งทั้งคู่ โมเมนตัมเป็นศูนย์';
+      else if (small < 1e-9) s += `${pa > pb ? B.n : A.n}หยุดนิ่ง จึงไม่มีโมเมนตัม`;
+      else if (Math.abs(pa - pb) <= 0.02 * big) s += '<span class="good"><b>โมเมนตัมเท่ากัน!</b></span>';
+      else {
+        const r = big / small, heavy = A.m > B.m ? 'A' : 'B', win = pa > pb ? 'A' : 'B';
+        s += `<span class="good">${pa > pb ? A.n : B.n}มีโมเมนตัมมากกว่า ${r >= 100 ? N(r) : r.toFixed(1)} เท่า</span>`;
+        if (heavy !== win) s += '<br><span class="orange">ของเบากว่าแต่เร็วกว่ามาก จึงมีโมเมนตัมมากกว่าได้!</span>';
+      }
+    }
+    $('objInfo').innerHTML = s;
+    drawObjBars(pa, pb, !hide);
+  }
+  $('objQuiz').onclick = () => {
+    for (let k = 0; k < 300; k++) {
+      const a = Math.floor(Math.random() * OBJS.length), b = Math.floor(Math.random() * OBJS.length);
+      if (a === b) continue;
+      const A = OBJS[a], B = OBJS[b];
+      const rv = (d) => Math.max(d.st, Math.round((d.vmax * (0.35 + 0.65 * Math.random())) / d.st) * d.st);
+      const va = +rv(A).toFixed(2), vb = +rv(B).toFixed(2), pa = A.m * va, pb = B.m * vb, r = Math.max(pa, pb) / Math.min(pa, pb);
+      if (r < 1.15 || r > 30) continue;
+      if (Math.random() < 0.6 && (A.m > B.m) === (pa > pb)) continue;   // เน้นข้อที่หลอกตา
+      setObj(0, a); setObj(1, b); OB.va = va; OB.vb = vb; $('oVa').value = va; $('oVb').value = vb;
+      OB.quiz = { ans: pa > pb ? 0 : 1, done: false }; OB.n++;
+      $('objQ').innerHTML = `<b>ข้อที่ ${OB.n}</b> อะไรมีโมเมนตัมมากกว่า?<div class="row"><button class="btn" id="oqA">${A.n}</button><button class="btn" id="oqB">${B.n}</button></div>`;
+      const pick = (i) => {
+        if (!OB.quiz || OB.quiz.done) return;
+        OB.quiz.done = true; const ok = i === OB.quiz.ans; if (ok) { OB.score++; Sound.ding(); confetti(); } else Sound.buzz();
+        $('objQ').innerHTML = (ok ? '<span class="good"><b>ถูกต้อง!</b></span>' : '<span class="bad"><b>ยังไม่ถูก</b></span>') + ` ทายถูก ${OB.score}/${OB.n} ข้อ · โมเมนตัมขึ้นกับทั้งมวลและความเร็ว (p = mv) กด 🤔 เพื่อเล่นข้อต่อไป`;
+        refreshObj();
+      };
+      $('oqA').onclick = () => pick(0); $('oqB').onclick = () => pick(1);
+      Sound.tone(660, 0.15, 'triangle', 0.2); refreshObj(); return;
+    }
+  };
+  function updateObj(dt) {
+    [[OB.va, OBJS[OB.a]], [OB.vb, OBJS[OB.b]]].forEach(([v, d], i) => {
+      const o = OB.objs[i]; if (!o) return;
+      const vis = v > 0 ? 0.04 + 0.11 * Math.log10(1 + v) : 0;
+      o.position.x += vis * dt; if (o.position.x > 0.9) o.position.x = -0.9;
+      o.children.forEach((c) => { if (c.userData && c.userData.wheels) spinWheels(c, vis * dt / 0.03); });
+      const p = d.m * v, hide = !!(OB.quiz && !OB.quiz.done);
+      const len = p > 0 ? 0.06 + 0.3 * Math.log10(1 + p) / Math.log10(1 + 240000) : 0;
+      objArrows[i].setTo(o.position.x, 0.26, OZ[i], hide ? 0 : len);
+      objLabels[i].position.set(o.position.x, i ? 0.33 : 0.42, OZ[i]);
+      objLabels[i].setText(hide ? `${d.n}  m = ${fmtM(d.m)} kg  v = ${v} m/s` : `${d.n}  p = ${fmtP(p)} kg·m/s`);
+    });
+  }
+
+  // --- UI ---
+  const tabs = document.querySelectorAll('#sceneA .tabs button');
+  tabs.forEach((b) => b.onclick = () => setMode(b.dataset.mode));
+  const bindSlider = (id, key, after) => { $(id).oninput = (e) => { S[key] = +e.target.value; after(); }; };
+  bindSlider('tM', 'truckM', refreshMom); bindSlider('tV', 'truckV', refreshMom);
+  bindSlider('sM', 'sedanM', refreshMom); bindSlider('sV', 'sedanV', refreshMom);
+  $('fM').oninput = (e) => { if (S.force.running) { e.target.value = S.sedanM; return; } S.sedanM = +e.target.value; $('sM').value = S.sedanM; refreshForce(); };
+  $('mul1').onclick = () => { if (!S.force.running) { S.mul = 1; refreshForce(); } };
+  $('mul2').onclick = () => { if (!S.force.running) { S.mul = 2; refreshForce(); } };
+  $('mul05').onclick = () => { if (!S.force.running) { S.mul = 0.5; refreshForce(); } };
+  $('mul3').onclick = () => { if (!S.force.running) { S.mul = 3; refreshForce(); } };
+  $('pushBtn').onclick = startPush;
+  $('clearForce').onclick = () => { if (S.force.running) return; S.runs = []; S.cnt.clear(); S.log = []; graph.clear(); S.force.p = 0; S.force.v = 0; S.force.t = 0; refreshForce(); };
+  const BV = () => BALLS[S.ball.kind], WV = () => WALLS[S.ball.wall];
+  $('ballKinds').innerHTML = BALLS.map((q, i) => `<button data-i="${i}">${q.n} ${q.m} kg</button>`).join('');
+  $('wallKinds').innerHTML = WALLS.map((q, i) => `<button data-i="${i}">${q.n} Δt ${q.dt} s</button>`).join('');
+  const resetBallPos = () => { const b = S.ball; b.bounced = false; b.phase = 'idle'; b.x = -0.55; };
+  $('ballKinds').querySelectorAll('button').forEach((x) => x.onclick = () => { if (S.ball.running) return; S.ball.kind = +x.dataset.i; resetBallPos(); refreshBall(); });
+  $('wallKinds').querySelectorAll('button').forEach((x) => x.onclick = () => { if (S.ball.running) return; S.ball.wall = +x.dataset.i; resetBallPos(); refreshBall(); });
+  $('rebKinds').innerHTML = REBS.map((q, i) => `<button data-i="${i}">${q.n}</button>`).join('');
+  $('rebKinds').querySelectorAll('button').forEach((x) => x.onclick = () => { if (S.ball.running) return; S.ball.reb = +x.dataset.i; resetBallPos(); refreshBall(); });
+  $('bV').oninput = (e) => { if (S.ball.running) { e.target.value = S.ball.v; return; } S.ball.v = +e.target.value; resetBallPos(); refreshBall(); };
+  $('ballBtn').onclick = () => {
+    const b = S.ball;
+    if (b.running) return;
+    Object.assign(b, { running: true, phase: 'in', x: -0.55, vel: 0.5, bounced: false, tc: 0, s: 0, F: 0 });
+    const B = BV(), Wl = WV();
+    b.cur = { ball: b.kind, wall: b.wall, m: B.m, v: b.v, vo: vOut(), dt: Wl.dt, dp: B.m * (b.v + vOut()) };
+    b.cur.F = b.cur.dp / b.cur.dt;
+    b.series = ballGraph.add(Wl.col, '', Wl.col + '55');
+    // ปรับสเกลกราฟให้เห็นทุกเส้น
+    const peaks = ballGraph.series.map((q) => q.peak || 0).concat([b.cur.F * Math.PI / 2]);
+    const tms = ballGraph.series.map((q) => q.dt || 0).concat([b.cur.dt]);
+    b.series.peak = b.cur.F * Math.PI / 2; b.series.dt = b.cur.dt;
+    const nice = (x) => { const e = Math.pow(10, Math.floor(Math.log10(x))); for (const k of [1, 2, 2.5, 5, 10]) if (k * e >= x) return k * e; return 10 * e; };
+    ballGraph.pMax = nice(Math.max(...peaks) * 1.1); ballGraph.pStep = ballGraph.pMax / 5;
+    ballGraph.tMax = nice(Math.max(...tms) * 1.15); ballGraph.tStep = ballGraph.tMax / 5;
+    ballGraph.fmt = ballGraph.pMax < 10 ? (x) => x.toFixed(1) : N;
+    ballGraph.draw();
+    $('ballBtn').disabled = true;
+    refreshBall();
+  };
+
+  function setMode(m) {
+    S.mode = m;
+    tabs.forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+    $('aMom').style.display = m === 'mom' ? '' : 'none';
+    $('aForce').style.display = m === 'force' ? '' : 'none';
+    $('aBall').style.display = m === 'ball' ? '' : 'none';
+    $('aObj').style.display = m === 'obj' ? '' : 'none';
+    objRoot.visible = m === 'obj';
+    truck.visible = m === 'mom';
+    sedan.visible = m === 'mom' || m === 'force';
+    road.visible = m !== 'ball';
+    ball.visible = m === 'ball';
+    wall.visible = m === 'ball' && !WALLS[S.ball.wall].soft;
+    foam.visible = m === 'ball' && WALLS[S.ball.wall].soft;
+    [truckArrow, sedanArrow, forceArrow, dpArrow, truckLabel, sedanLabel, forceLabel, dpLabel,
+      ballNow, ballBefore, ballDp, ballLabel, ballDpLabel, wallForce, wallForceLabel].forEach((o) => (o.visible = false));
+    if (m === 'mom') { sedan.position.z = 0.18; $('sM').value = S.sedanM; refreshMom(); }
+    if (m === 'force') { sedan.position.set(-0.75, 0, 0); $('fM').value = S.sedanM; refreshForce(); requestAnimationFrame(() => graph.draw()); }
+    if (m === 'ball') { ball.position.set(-0.55, 0.06, 0); refreshBall(); requestAnimationFrame(() => ballGraph.draw()); }
+    if (m === 'obj') { refreshObj(); requestAnimationFrame(refreshObj); }
+  }
+
+  function refreshMom() {
+    $('tMLab').textContent = `มวลรถบรรทุก  m = ${N(S.truckM)} kg`;
+    $('tVLab').textContent = `ความเร็วรถบรรทุก  v = ${N(S.truckV)} m/s  (${N(S.truckV * 3.6)} km/h)`;
+    $('sMLab').textContent = `มวลรถเก๋ง  m = ${N(S.sedanM)} kg`;
+    $('sVLab').textContent = `ความเร็วรถเก๋ง  v = ${N(S.sedanV)} m/s  (${N(S.sedanV * 3.6)} km/h)`;
+    const pT = S.truckM * S.truckV, pS = S.sedanM * S.sedanV;
+    const big = Math.max(pT, pS), small = Math.min(pT, pS);
+    let s = `p = mv     รถบรรทุก ${N(pT)}     รถเก๋ง ${N(pS)} kg·m/s\n`;
+    let html;
+    if (big < 1) html = 'รถทั้งสองคันหยุดนิ่ง โมเมนตัมเป็นศูนย์';
+    else if (Math.abs(pT - pS) <= 0.02 * big) html = '<span class="good"><b>โมเมนตัมเท่ากันแล้ว!</b> รถเก๋งต้องเร็วกว่ามาก เพราะมวลน้อยกว่า</span>';
+    else if (small < 1) html = (pT > pS ? 'รถเก๋ง' : 'รถบรรทุก') + 'หยุดนิ่ง จึงไม่มีโมเมนตัม';
+    else html = `${pT > pS ? 'รถบรรทุก' : 'รถเก๋ง'}มีโมเมนตัมมากกว่า ${(big / small).toFixed(1)} เท่า`;
+    $('momSummary').innerHTML = s.replace(/\n/g, '<br>') + html;
+  }
+
+  function startPush() {
+    const f = S.force;
+    if (f.running) return;
+    Object.assign(f, { running: true, t: 0, v: 0, p: 0, s: 0, next: 0, slope: false });
+    f.F = 2000 * S.mul * jitter(0.03);   // แรงจากเครื่องยนต์แต่ละครั้งแกว่งเล็กน้อย (±3%) เหมือนการทดลองจริง
+    f.mul = S.mul;
+    f.series = graph.add({ 0.5: '#4ade80', 1: '#ffd91a', 2: '#ff7326', 3: '#ff3333' }[S.mul] || '#ffd91a');
+    sedan.position.set(-0.75, 0, 0);
+    $('pushBtn').disabled = true;
+    Sound.vroom(3);
+  }
+
+  function refreshForce() {
+    const f = S.force, F = f.running ? f.F : 2000 * S.mul;
+    $('fMLab').textContent = `มวลรถเก๋ง  m = ${N(S.sedanM)} kg`;
+    $('mul1').classList.toggle('on', S.mul === 1);
+    $('mul2').classList.toggle('on', S.mul === 2);
+    $('mul05').classList.toggle('on', S.mul === 0.5);
+    $('mul3').classList.toggle('on', S.mul === 3);
+    const tShow = Math.min(f.t, 3);
+    let s = `ΣF = ${N(F)} N     เวลา t = ${F1(tShow)} / 3 s\n`;
+    s += `การดล J = ΣF·Δt = ${N(F * tShow)} N·s  =  Δp = ${N(f.p)} kg·m/s\n`;
+    s += `ความเร็วรถ v = Δp/m = ${F1(f.v)} m/s\n`;
+    s += tShow > 0.05 ? `Δp/Δt = ${N(f.p / tShow)} N  <span class="good">เท่ากับแรงลัพธ์พอดี</span>` : 'กด “ออกแรง!” แล้วดูกราฟโมเมนตัม–เวลา';
+    $('forceInfo').innerHTML = s.replace(/\n/g, '<br>');
+
+    const rr = withAverages(S.runs.map((r) => ({ key: r.key, n: r.n, v: r.v_ })));
+    const cells = (v) => `<td>${N(v[0])}</td><td>${N(v[1])}</td><td>3</td><td>${N(v[3])}</td><td>${N(v[4])}</td><td>${F2(v[5])}</td>`;
+    $('forceTable').innerHTML = '<tr><th>ครั้งที่</th><th>m (kg)</th><th>ΣF (N)</th><th>Δt (s)</th><th>J (N·s)</th><th>Δp (kg·m/s)</th><th>v (m/s)</th></tr>' +
+      (rr.length ? rr.map((r) => r.avg ? `<tr style="${TRIAL_CSS}"><td>เฉลี่ย</td>${cells(r.v)}</tr>` : `<tr><td>${r.n}</td>${cells(r.v)}</tr>`).join('')
+        : '<tr><td colspan="7" class="muted">ยังไม่มีผล กด “ออกแรง!” ค่าเดิม 3 ครั้ง ระบบจะหาค่าเฉลี่ยให้ (แถวสีทอง)</td></tr>');
+    const Fs = [...new Set(S.runs.map((r) => r.Fn))].sort((a, b) => a - b);
+    $('forceMsg2').textContent = Fs.length >= 2 ? `แรง ${N(Fs[Fs.length - 1])} N มากกว่า ${N(Fs[0])} N อยู่ ${+(Fs[Fs.length - 1] / Fs[0]).toFixed(1)} เท่า กราฟจึงชันกว่า ${+(Fs[Fs.length - 1] / Fs[0]).toFixed(1)} เท่า = โมเมนตัมเปลี่ยนเร็วกว่า ${+(Fs[Fs.length - 1] / Fs[0]).toFixed(1)} เท่า` : '';
+    let massCompare = false;
+    for (let i = 0; i < S.runs.length; i++) for (let j = i + 1; j < S.runs.length; j++)
+      if (S.runs[i].Fn === S.runs[j].Fn && S.runs[i].m !== S.runs[j].m) massCompare = true;
+    $('forceMsg').textContent = massCompare ? 'แรงและเวลาเท่ากัน → J = Δp เท่ากัน แต่รถมวลน้อยได้ v มากกว่า' : '';
+    $('pushBtn').disabled = f.running;
+  }
+
+  function refreshBall() {
+    const b = S.ball, B = BALLS[b.kind], Wl = WALLS[b.wall], dt = Wl.dt;
+    b.soft = Wl.soft;
+    $('ballKinds').querySelectorAll('button').forEach((x) => x.classList.toggle('on', +x.dataset.i === b.kind));
+    $('wallKinds').querySelectorAll('button').forEach((x) => x.classList.toggle('on', +x.dataset.i === b.wall));
+    $('rebKinds').querySelectorAll('button').forEach((x) => x.classList.toggle('on', +x.dataset.i === b.reb));
+    const vo = vOut();
+    $('bVLab').textContent = `ความเร็วก่อนชน u = ${b.v} m/s`;
+    wall.visible = S.mode === 'ball' && !Wl.soft; foam.visible = S.mode === 'ball' && Wl.soft;
+    wall.material.color.set(Wl.c); foam.material.color.set(Wl.c);
+    ball.material.color.set(B.c); ball.scale.setScalar(B.r);
+    const m = B.m, v = b.v, p = m * v, po = m * vo, f = (x) => +x.toFixed(3);
+    let s = `กำหนดทิศเข้าหาผนัง (ไปทางขวา) เป็นบวก (+)\n${B.n} m = ${m} kg วิ่งด้วยความเร็ว ${v} m/s เข้าชน${Wl.n} ` + (vo ? `แล้วเด้งกลับด้วยความเร็ว ${vo} m/s\n` : 'แล้วหยุดติดผนัง\n') +
+      '<span style="color:#ffd91a">สูตร  p = mv     Δp = p หลัง − p ก่อน     J = Δp = F·Δt     F = Δp / Δt</span>\n';
+    if (b.phase === 'idle') s += `กด “ปล่อยลูกบอล” แล้วสังเกตลูกศรโมเมนตัมก่อนชนและหลังชน\nลองเปลี่ยนผนัง (Δt) โดยใช้ลูกบอลและความเร็วเดิม แล้วเทียบแรงดลเฉลี่ย`;
+    else {
+      s += `\np ก่อนชน = mv = (${m})(+${v}) = +${f(p)} kg·m/s`;
+      if (b.phase === 'contact') s += '\n<span class="orange">กำลังชน... (ภาพช้าลงให้เห็นช่วงสัมผัส)</span>';
+      if (b.bounced) {
+        s += `\np หลังชน = mv = (${m})(${vo ? '−' + vo : '0'}) = ${vo ? '−' + f(po) : '0'} kg·m/s\nΔp = mv − mu = (${vo ? '−' + f(po) : '0'}) − (+${f(p)}) = −${f(p + po)} kg·m/s`;
+        s += `\n<span class="good">การดลจากผนัง J = Δp = −${f(p + po)} N·s (ทิศออกจากผนัง)</span>`;
+        if (vo) s += `\n<span class="muted">ถ้าหยุดติดผนัง Δp จะเหลือแค่ ${f(p)} kg·m/s · เด้งกลับจึงเปลี่ยนโมเมนตัมมากกว่า</span>`;
+        s += `\nเวลาที่สัมผัส${Wl.n} Δt = ${dt} s`;
+        s += `\n<b>แรงดลเฉลี่ย F = Δp/Δt = ${f(p + po)} / ${dt} = ${N((p + po) / dt)} N</b>`;
+      }
+    }
+    $('ballInfo').innerHTML = s.replace(/\n/g, '<br>');
+    // เทียบผล: ลูกบอลและความเร็วเดียวกัน แต่ผนังต่างกัน
+    const rs = b.runs, last = rs[rs.length - 1];
+    const same = last ? rs.filter((r) => r.ball === last.ball && r.v === last.v && r.vo === last.vo && r.wall !== last.wall) : [];
+    let msg = '';
+    if (same.length) {
+      const o = same[same.length - 1], hi = o.dt < last.dt ? o : last, lo = o.dt < last.dt ? last : o;
+      msg = `Δp เท่ากัน (${f(last.dp)} kg·m/s = พื้นที่ใต้กราฟเท่ากัน) แต่${WALLS[lo.wall].n}ใช้เวลาชนนานกว่า${WALLS[hi.wall].n} ${+(lo.dt / hi.dt).toFixed(1)} เท่า แรงดลจึงลดลง ${+(lo.dt / hi.dt).toFixed(1)} เท่า เหมือนถุงลมนิรภัย หมวกกันน็อก และเบาะรองตก`;
+    } else if (rs.length >= 2) {
+      const a = rs[rs.length - 2];
+      if (a.wall === last.wall && (a.ball !== last.ball || a.v !== last.v)) msg = `ผนังเดียวกัน (Δt เท่ากัน) แต่ Δp ต่างกัน: Δp มากขึ้น แรงดลก็มากขึ้นตาม (F = Δp/Δt) มวลหรือความเร็วมากขึ้น Δp จึงมากขึ้น`;
+    }
+    $('ballMsg').textContent = msg;
+  }
+
+  function update(dt) {
+    if (S.mode === 'mom') {
+      for (const [car, v, m, z, arrow, label] of [[truck, S.truckV, S.truckM, -0.18, truckArrow, truckLabel], [sedan, S.sedanV, S.sedanM, 0.18, sedanArrow, sedanLabel]]) {
+        const vis = v * 0.02;
+        car.position.x += vis * dt;
+        if (car.position.x > 0.95) car.position.x = -0.95;
+        car.position.z = z;
+        spinWheels(car, vis * dt / 0.03);
+        const p = m * v;
+        arrow.setTo(car.position.x, 0.26, z, Math.min(1.2, p / 200000));
+        label.position.set(car.position.x, 0.34, z);
+        label.setText(`${car === truck ? 'รถบรรทุก' : 'รถเก๋ง'} p = ${N(p)} kg·m/s`);
+      }
+    } else if (S.mode === 'obj') {
+      updateObj(dt);
+    } else if (S.mode === 'force') {
+      const f = S.force;
+      if (f.running) {
+        f.t += dt;
+        const tp = Math.min(f.t, 3);
+        f.v = f.F * tp / S.sedanM;
+        f.p = f.F * tp;
+        f.s += f.v * dt;
+        while (f.next <= Math.min(f.t, 4)) { f.series.pts.push([f.next, f.F * Math.min(f.next, 3)]); f.next += 0.04; }
+        if (f.t >= 3 && !f.slope) { f.slope = true; f.series.tag = { t: 3, p: f.F * 3, text: `ความชัน = ΣF = ${N(f.F)} N` }; }
+        graph.draw();
+        if (f.t >= 4) {
+          f.running = false;
+          const key = [S.sedanM, f.mul].join('|'), n = S.cnt.next(key);
+          S.runs.push({ key, n, Fn: 2000 * f.mul, m: S.sedanM, F: f.F, dp: f.p, v: f.v, v_: [S.sedanM, f.F, 3, f.F * 3, f.p, f.v] });
+          if (S.runs.length > 9) S.runs.shift();
+          $('forceMsg2').dataset.n = n;
+        }
+        f._ui = (f._ui || 0) + dt;
+        if (!f.running || f._ui > 0.12) { f._ui = 0; refreshForce(); }   // อัปเดตตัวเลขบนแผง 8 ครั้ง/วินาที พอ ภาพ 3 มิติลื่นขึ้น
+      }
+      const x = -0.75 + Math.min(1.6, f.s * 0.03);
+      sedan.position.x = x;
+      spinWheels(sedan, f.running ? f.v * 0.03 * dt / 0.03 : 0);
+      const pushing = f.running && f.t <= 3;
+      forceArrow.setTo(x - 0.42, 0.08, 0, pushing ? f.F / 8000 : 0, 0.016);
+      forceLabel.position.set(x - 0.3, 0.2, 0);
+      forceLabel.setText(pushing ? `ΣF = ${N(f.F)} N` : '');
+      dpArrow.setTo(x, 0.26, 0, f.p / 24000);
+      dpLabel.position.set(x, 0.34, 0);
+      dpLabel.setText(f.p > 1 ? `Δp = ${N(f.p)} kg·m/s` : '');
+    } else {
+      const b = S.ball, FACE = 0.57;
+      const Bk = BALLS[b.kind], Wl = WALLS[b.wall], R = Bk.r;
+      const vo = b.cur ? b.cur.vo : vOut(), physDt = Wl.dt, dpMag = Bk.m * (b.v + vo);
+      const visDur = 0.4 + Math.min(1.4, physDt * 4.5);              // ช่วงชนแสดงแบบช้าลง
+      const depth = Wl.soft ? Math.min(0.12, 0.02 + physDt * 0.35) : 0.006 + physDt * 0.4;
+      let pen = 0;
+      if (b.running) {
+        if (b.phase === 'in') {
+          b.x += b.vel * dt;
+          if (b.x + R >= FACE) { b.x = FACE - R; b.phase = 'contact'; b.tc = 0; Sound.thud(!b.soft); refreshBall(); }
+        } else if (b.phase === 'contact') {
+          b.tc += dt;
+          b.s = Math.min(1, b.tc / visDur);
+          pen = depth * Math.sin(Math.PI * b.s);
+          b.F = (dpMag / physDt) * (Math.PI / 2) * Math.sin(Math.PI * b.s);
+          const ser = b.series;
+          ser.pts.push([b.s * physDt, b.F]);
+          if (b.s >= 0.5 && !b.bounced) { b.bounced = true; refreshBall(); }
+          if (b.s >= 1) {
+            ser.pts.push([physDt, 0]);
+            ser.tag = { t: physDt, p: dpMag / physDt * 1.25, text: `${Wl.n}: F เฉลี่ย ${N(dpMag / physDt)} N` };
+            b.phase = 'out'; b.vel = -0.5 * (vo / b.v); b.F = 0; b.runs.push(b.cur); if (b.runs.length > 6) b.runs.shift(); refreshBall(); S.refreshBallTable();
+          }
+          ballGraph.draw();
+        } else {
+          b.x += b.vel * dt;
+          if (b.x < -0.6 || b.vel === 0) { b.running = false; b.phase = 'end'; $('ballBtn').disabled = false; }
+        }
+      }
+      ball.position.set(b.x + pen, R, 0);
+      const squash = b.phase === 'contact' && !Wl.soft ? 1 - 0.3 * Math.sin(Math.PI * b.s) : 1;
+      ball.scale.set(R * squash, R / Math.sqrt(squash), R / Math.sqrt(squash));
+      const fpen = Wl.soft && b.phase === 'contact' ? pen : 0;
+      foam.scale.x = (0.16 - fpen) / 0.16;
+      foam.position.x = 0.73 - (0.16 - fpen) / 2;
+      wallForce.setTo(b.x + pen - R - 0.01, 0.06, 0, b.phase === 'contact' ? -Math.max(0.03, 0.55 * b.F / (dpMag / physDt * Math.PI / 2)) : 0, 0.016);
+      wallForceLabel.position.set(b.x - 0.1, 0.26, -0.15);
+      wallForceLabel.setText(b.phase === 'contact' ? `แรงจากผนัง ${N(b.F)} N` : '');
+      const pm = +(Bk.m * b.v).toFixed(3), pmo = +(Bk.m * vo).toFixed(3), kk = b.v ? vo / b.v : 0;
+      const after = b.phase === 'out' || b.phase === 'end', pSign = b.phase === 'in' ? 1 : after ? -1 : 0;
+      const aLen = 0.12 + 0.22 * Math.min(1, Math.log10(1 + pm * 3) / Math.log10(1 + 16 * 3));
+      ballNow.setTo(b.x, 0.2, 0, pSign > 0 ? aLen : after ? -aLen * kk : 0);
+      ballLabel.position.set(b.x, 0.3, 0);
+      ballLabel.setText(b.phase === 'in' ? `p = +${pm} kg·m/s` : after ? (pmo ? `p = −${pmo} kg·m/s` : 'p = 0 (หยุดติดผนัง)') : '');
+      ballBefore.setTo(0.15, 0.2, -0.2, b.bounced ? aLen : 0);
+      ballDp.setTo(0.5, 0.2, 0.2, b.bounced && b.phase !== 'contact' ? -aLen * (1 + kk) : 0, 0.016);
+      ballDpLabel.position.set(0.2, 0.3, 0.2);
+      ballDpLabel.setText(b.bounced && b.phase !== 'contact' ? `Δp = −${+(pm + pmo).toFixed(3)} kg·m/s  (J จากผนัง)` : '');
+    }
+  }
+
+  // ตารางแท็บโมเมนตัม
+  const momRows = []; let momNo = 0;
+  function refreshMomTable() {
+    let anyEq = false;
+    const rows = momRows.map((r) => {
+      const pT = r.tm * r.tv, pS = r.sm * r.sv, big = Math.max(pT, pS);
+      const eq = big > 1 && Math.abs(pT - pS) <= 0.02 * big; if (eq) anyEq = true;
+      const cls = eq ? ' class="best"' : '';
+      return `<tr${cls}><td rowspan="2">${r.no}</td><td>รถบรรทุก</td><td>${N(r.tm)}</td><td>${N(r.tv)}</td><td>${N(pT)}</td></tr>` +
+             `<tr${cls}><td>รถเก๋ง</td><td>${N(r.sm)}</td><td>${N(r.sv)}</td><td>${N(pS)}</td></tr>`;
+    }).join('');
+    $('momTable').innerHTML = '<tr><th>ครั้ง</th><th>รถ</th><th>m (kg)</th><th>v (m/s)</th><th>p = mv (kg·m/s)</th></tr>' +
+      (rows || '<tr><td colspan="5" class="muted">ยังไม่มีผล</td></tr>');
+    $('momTitle').innerHTML = anyEq ? '<span class="good">แถวสีเขียว = โมเมนตัมเท่ากัน รถเก๋งมวลน้อยจึงต้องเร็วกว่ามาก</span>'
+      : 'กด “บันทึกค่า” เก็บผล ลองหาว่ารถเก๋งต้องเร็วเท่าไรจึงมีโมเมนตัมเท่ารถบรรทุก';
+  }
+  $('momRec').onclick = () => { momRows.push({ no: ++momNo, tm: S.truckM, tv: S.truckV, sm: S.sedanM, sv: S.sedanV }); if (momRows.length > 2) momRows.shift(); refreshMomTable(); };
+  $('momClr').onclick = () => { momRows.length = 0; momNo = 0; refreshMomTable(); };
+  refreshMomTable();
+
+  // ตารางแท็บลูกบอล
+  function refreshBallTable() {
+    const rs = S.ball.runs, f = (x) => +x.toFixed(3);
+    $('ballTable').innerHTML = '<tr><th>ลูกบอล</th><th>ผนัง</th><th>p ก่อน</th><th>p หลัง</th><th>Δp (kg·m/s)</th><th>Δt (s)</th><th>F เฉลี่ย (N)</th></tr>' +
+      (rs.length ? rs.map((r) => `<tr><td>${BALLS[r.ball].n} ${r.m} kg · ${r.v} m/s</td><td>${WALLS[r.wall].n}</td><td>+${f(r.m * r.v)}</td><td>${r.vo ? '−' + f(r.m * r.vo) : '0'}</td><td>−${f(r.dp)}</td><td>${r.dt}</td><td>${N(r.F)}</td></tr>`).join('')
+        : '<tr><td colspan="7" class="muted">ยังไม่มีผล ลองใช้ลูกบอลเดิม ความเร็วเดิม แต่เปลี่ยนผนัง</td></tr>');
+  }
+  S.refreshBallTable = refreshBallTable;
+  $('ballClr').onclick = () => {
+    const b = S.ball; if (b.running) return;
+    b.runs = []; b.series = null; ballGraph.series = []; ballGraph.draw();
+    Object.assign(b, { phase: 'idle', bounced: false, x: -0.55 });
+    refreshBallTable(); refreshBall();
+  };
+  refreshBallTable();
+
+  // ----- ภารกิจสุ่ม: ทำให้โมเมนตัมเท่ากัน -----
+  const MIS = { on: false, done: 0 };
+  $('misBtn').onclick = () => {
+    for (let k = 0; k < 200; k++) {
+      const sm = 800 + 50 * Math.floor(Math.random() * 17), sv = 25 + Math.floor(Math.random() * 46), target = sm * sv;
+      const tv = 5 + Math.floor(Math.random() * 16), tm = Math.round(target / tv / 100) * 100;
+      if (tm < 1000 || tm > 12000 || Math.abs(tm * tv - target) > 0.005 * target) continue;
+      Object.assign(S, { truckM: tm, truckV: tv, sedanM: sm, sedanV: 10 });
+      $('tM').value = tm; $('tV').value = tv; $('sM').value = sm; $('sV').value = 10;
+      MIS.on = true; refreshMom();
+      $('misMsg').innerHTML = `🎯 <b>ภารกิจที่ ${MIS.done + 1}</b> รถบรรทุก ${N(tm)} kg วิ่ง ${tv} m/s มีโมเมนตัม ${N(tm * tv)} kg·m/s<br>ปรับ<b>ความเร็วรถเก๋ง</b> (มวล ${N(sm)} kg) ให้มีโมเมนตัมเท่ากัน ลองคำนวณก่อนเลื่อน!`;
+      Sound.tone(660, 0.15, 'triangle', 0.2); return;
+    }
+  };
+  const misCheck = () => {
+    if (!MIS.on) return;
+    const pT = S.truckM * S.truckV, pS = S.sedanM * S.sedanV;
+    if (pT > 1 && Math.abs(pT - pS) <= 0.02 * pT) {
+      MIS.on = false; MIS.done++;
+      $('misMsg').innerHTML = `<span class="good">🎉 สำเร็จ! ภารกิจผ่านแล้ว ${MIS.done} ข้อ</span> v = p ÷ m = ${N(pT)} ÷ ${N(S.sedanM)} ≈ ${(pT / S.sedanM).toFixed(1)} m/s รถเบาจึงต้องเร็วกว่ามาก กด 🎯 อีกครั้งเพื่อรับภารกิจใหม่`;
+      confetti(); Sound.fanfare();
+    }
+  };
+  for (const id of ['sV', 'sM', 'tV', 'tM']) $(id).addEventListener('input', misCheck);
+  $('ex1Btn').onclick = () => {   // ตัวอย่างที่ 1 ในใบความรู้: รถเก๋ง 1,200 kg กับรถบรรทุก 6,000 kg วิ่ง 20 m/s เท่ากัน
+    S.truckM = 6000; S.truckV = 20; S.sedanM = 1200; S.sedanV = 20;
+    $('tM').value = 6000; $('tV').value = 20; $('sM').value = 1200; $('sV').value = 20;
+    refreshMom();
+    $('misMsg').innerHTML = 'ตัวอย่างที่ 1: รถบรรทุก p = 6,000 × 20 = <b>120,000 kg·m/s</b> · รถเก๋ง p = 1,200 × 20 = <b>24,000 kg·m/s</b><br>🤔 ลองเลื่อนความเร็วรถเก๋งให้โมเมนตัมเท่ารถบรรทุก ต้องเร็วกี่ m/s? (เลื่อนแถบความเร็วรถเก๋งไปที่ 100 m/s แล้วดูลูกศรสองเส้นยาวเท่ากัน)';
+  };
+
+  // ----- ปุ่ม 💡 วิธีคิด -----
+  function explain() {
+    if (S.mode === 'mom') {
+      const pT = S.truckM * S.truckV, pS = S.sedanM * S.sedanV;
+      return W([`<b>ขั้น 1</b> สูตร p = mv (มวล kg × ความเร็ว m/s)`,
+        `<b>ขั้น 2</b> รถบรรทุก p = ${N(S.truckM)} × ${N(S.truckV)} = <b>${N(pT)} kg·m/s</b>`,
+        `<b>ขั้น 3</b> รถเก๋ง p = ${N(S.sedanM)} × ${N(S.sedanV)} = <b>${N(pS)} kg·m/s</b>`,
+        pT > 0 ? `<b>ขั้น 4</b> ถ้าอยากให้รถเก๋งมีโมเมนตัมเท่ารถบรรทุก v = p ÷ m = ${N(pT)} ÷ ${N(S.sedanM)} ≈ <b>${(pT / S.sedanM).toFixed(1)} m/s</b> (${N(pT / S.sedanM * 3.6)} km/h)` : 'รถบรรทุกหยุดนิ่ง โมเมนตัมเป็นศูนย์']);
+    }
+    if (S.mode === 'obj') {
+      const A = OBJS[OB.a], B = OBJS[OB.b], pa = A.m * OB.va, pb = B.m * OB.vb;
+      return W([`<b>ขั้น 1</b> สูตร p = mv ต้องดูทั้งมวลและความเร็ว`,
+        `<b>ขั้น 2</b> ${A.n} p = ${fmtM(A.m)} × ${OB.va} = <b>${fmtP(pa)} kg·m/s</b>`,
+        `<b>ขั้น 3</b> ${B.n} p = ${fmtM(B.m)} × ${OB.vb} = <b>${fmtP(pb)} kg·m/s</b>`,
+        pa > 0 && pb > 0 ? `<b>ขั้น 4</b> เทียบ ${fmtP(Math.max(pa, pb))} ÷ ${fmtP(Math.min(pa, pb))} ≈ <b>${(Math.max(pa, pb) / Math.min(pa, pb)).toFixed(1)} เท่า</b>` : '<b>ขั้น 4</b> วัตถุที่หยุดนิ่งมีโมเมนตัมเป็นศูนย์',
+        '<b>ข้อสังเกต</b> ของหนักที่ช้ามาก (เต่า) อาจมีโมเมนตัมน้อยกว่าของเบาที่เร็วมาก (ลูกเทนนิสเสิร์ฟ)']);
+    }
+    if (S.mode === 'force') {
+      const r = S.runs[S.runs.length - 1];
+      const F = r ? r.F : 2000 * S.mul, m = r ? r.m : S.sedanM;
+      return (r ? '' : '<div class="why muted">ยังไม่ได้กด “ออกแรง!” จึงใช้ค่าที่ตั้งไว้แทน</div>') + W([
+        `<b>ขั้น 1</b> แรงลัพธ์ ΣF = ${N(F)} N กระทำนาน Δt = 3 s`,
+        `<b>ขั้น 2</b> การดล J = ΣF·Δt = ${N(F)} × 3 = <b>${N(F * 3)} N·s</b>`,
+        `<b>ขั้น 3</b> การดลเท่ากับการเปลี่ยนโมเมนตัม Δp = J = <b>${N(F * 3)} kg·m/s</b>`,
+        `<b>ขั้น 4</b> รถเริ่มจากหยุดนิ่ง v = Δp ÷ m = ${N(F * 3)} ÷ ${N(m)} = <b>${(F * 3 / m).toFixed(1)} m/s</b>`,
+        `<b>สรุป</b> ความชันกราฟ p–t = Δp/Δt = ${N(F * 3)} ÷ 3 = ${N(F)} N = แรงลัพธ์พอดี`]);
+    }
+    const b = S.ball, Bk = BALLS[b.kind], Wl = WALLS[b.wall], m = Bk.m, v = b.v, vo = vOut(), p = +(m * v).toFixed(3), po = +(m * vo).toFixed(3), dp = +(m * (v + vo)).toFixed(3);
+    const other = WALLS.find((w) => w !== Wl && w.soft !== Wl.soft) || WALLS[3];
+    return W([`<b>ขั้น 1</b> กำหนดทิศขวาเป็นบวก ${Bk.n} m = ${m} kg ความเร็ว ${v} m/s`,
+      `<b>ขั้น 2</b> p ก่อนชน = ${m} × (+${v}) = +${p} kg·m/s · p หลังชน = ${m} × (${vo ? '−' + vo : '0'}) = ${vo ? '−' + po : '0'} kg·m/s`,
+      `<b>ขั้น 3</b> Δp = mv − mu = (${vo ? '−' + po : '0'}) − (+${p}) = <b>−${dp} kg·m/s</b> (ขนาด ${dp})`,
+      `<b>ขั้น 4</b> ${Wl.n} Δt = ${Wl.dt} s → F = ${dp} ÷ ${Wl.dt} = <b>${N(dp / Wl.dt)} N</b>`,
+      `<b>ขั้น 5</b> ถ้าเป็น${other.n} Δt = ${other.dt} s → F = ${dp} ÷ ${other.dt} = <b>${N(dp / other.dt)} N</b>`,
+      `<b>สรุป</b> Δp เท่ากัน แต่เวลาชนยิ่งนาน แรงดลเฉลี่ยยิ่งน้อย (F = Δp/Δt)`]);
+  }
+
+  setMode('mom');
+  return { update, explain, onShow: () => { if (S.mode === 'force') graph.draw(); if (S.mode === 'ball') ballGraph.draw(); } };
+}
+
+// ---------- ฉาก B: แบบทดสอบ ----------
+function buildSceneB(root) {
+  const Q = [
+    { q: '1. โมเมนตัมของวัตถุ ขึ้นอยู่กับปริมาณใด', c: ['มวล และ ความเร็ว', 'มวล และ เวลา', 'แรง และ ระยะทาง', 'ความเร็ว และ เวลา'], a: 0,
+      e: 'โมเมนตัม p = mv จึงขึ้นอยู่กับ มวล (m) และ ความเร็ว (v) ของวัตถุ' },
+    { q: '2. รถมวล 2 kg วิ่งด้วยความเร็ว 3 m/s มีโมเมนตัมเท่าใด', c: ['1.5 kg·m/s', '5 kg·m/s', '6 kg·m/s', '9 kg·m/s'], a: 2,
+      e: 'p = mv = 2 × 3 = 6 kg·m/s' },
+    { q: '3. แรงลัพธ์ 2 N กระทำต่อรถนาน 3 s การดล (J) ที่รถได้รับมีค่าเท่าใด', c: ['0.67 N·s', '1.5 N·s', '5 N·s', '6 N·s'], a: 3,
+      e: 'การดล J = ΣF·Δt = 2 × 3 = 6 N·s และการดลเท่ากับการเปลี่ยนโมเมนตัม (J = Δp) รถจึงมีโมเมนตัมเปลี่ยนไป 6 kg·m/s' },
+    { q: '4. ถ้าแรงลัพธ์ที่กระทำต่อรถ เพิ่มเป็น 2 เท่า อัตราการเปลี่ยนโมเมนตัม จะเป็นอย่างไร', c: ['ลดลงครึ่งหนึ่ง', 'เท่าเดิม', 'เพิ่มเป็น 2 เท่า', 'เพิ่มเป็น 4 เท่า'], a: 2,
+      e: 'แรงลัพธ์ เท่ากับ อัตราการเปลี่ยนโมเมนตัม (การเปลี่ยนโมเมนตัม หารด้วย ช่วงเวลา) แรงเพิ่ม 2 เท่า อัตราการเปลี่ยนโมเมนตัมจึงเพิ่ม 2 เท่า' },
+    { q: '5. รถพลังลูกโป่ง เคลื่อนที่ไปข้างหน้าได้ เพราะเหตุใด', c: ['ลูกโป่งดูดอากาศเข้ามาทางด้านหน้า', 'ลมพุ่งออกทางด้านหลัง ลมจึงดันรถไปข้างหน้า', 'น้ำหนักของลูกโป่งดึงรถไป', 'ล้อหมุนเอง โดยไม่มีแรงกระทำ'], a: 1,
+      e: 'ลูกโป่งดันลมออกทางด้านหลัง ลมจึงออกแรงดันรถไปข้างหน้า (แรงกิริยา และ ปฏิกิริยา) แรงลัพธ์ทำให้โมเมนตัมของรถเพิ่มขึ้นในทิศเดียวกับแรง' },
+  ];
+  // คลังข้อสอบเพิ่มเติม (ใช้ตอนกด “สุ่มชุดใหม่”)
+  const EXTRA = [
+    { q: 'หน่วยของโมเมนตัมในระบบ SI คือข้อใด', c: ['N', 'kg·m/s', 'kg·m/s²', 'J'], a: 1, e: 'p = mv หน่วยจึงเป็น kg × m/s = kg·m/s (เท่ากับ N·s ซึ่งเป็นหน่วยของการดล)' },
+    { q: 'รถ A มวล 1,000 kg วิ่ง 20 m/s รถ B มวล 2,000 kg วิ่ง 10 m/s รถคันใดมีโมเมนตัมมากกว่า', c: ['รถ A', 'รถ B', 'เท่ากัน', 'บอกไม่ได้'], a: 2, e: 'p_A = 1,000 × 20 = 20,000 และ p_B = 2,000 × 10 = 20,000 kg·m/s จึงเท่ากัน' },
+    { q: 'โมเมนตัมเป็นปริมาณชนิดใด', c: ['ปริมาณสเกลาร์', 'ปริมาณเวกเตอร์ ทิศเดียวกับความเร็ว', 'ปริมาณเวกเตอร์ ทิศตรงข้ามกับความเร็ว', 'ปริมาณที่ไม่มีหน่วย'], a: 1, e: 'p = mv มวลเป็นบวกเสมอ โมเมนตัมจึงมีทิศเดียวกับความเร็ว' },
+    { q: 'วัตถุมวล 2 kg ความเร็วเพิ่มจาก 3 m/s เป็น 7 m/s ในทิศเดิม การเปลี่ยนโมเมนตัมเท่าใด', c: ['4 kg·m/s', '8 kg·m/s', '14 kg·m/s', '20 kg·m/s'], a: 1, e: 'Δp = m(v − u) = 2 × (7 − 3) = 8 kg·m/s' },
+    { q: 'แรงลัพธ์ 10 N กระทำต่อวัตถุนาน 0.5 s โมเมนตัมของวัตถุเปลี่ยนไปเท่าใด', c: ['5 kg·m/s', '10.5 kg·m/s', '20 kg·m/s', '0.05 kg·m/s'], a: 0, e: 'Δp = ΣF·Δt = 10 × 0.5 = 5 kg·m/s' },
+    { q: 'ถ้ามวลเท่าเดิม แต่ความเร็วเพิ่มเป็น 2 เท่า โมเมนตัมจะเป็นอย่างไร', c: ['เท่าเดิม', 'เพิ่มเป็น 2 เท่า', 'เพิ่มเป็น 4 เท่า', 'ลดลงครึ่งหนึ่ง'], a: 1, e: 'p = mv แปรผันตรงกับความเร็ว ความเร็ว 2 เท่า โมเมนตัมจึง 2 เท่า (พลังงานจลน์ต่างหากที่เพิ่ม 4 เท่า)' },
+    { q: 'ลูกบอล 0.5 kg วิ่ง 4 m/s ชนผนังแล้วเด้งกลับด้วยอัตราเร็ว 4 m/s ขนาดของการเปลี่ยนโมเมนตัมเท่าใด', c: ['0 kg·m/s', '2 kg·m/s', '4 kg·m/s', '8 kg·m/s'], a: 2, e: 'กำหนดทิศเข้าหาผนังเป็นบวก Δp = (0.5)(−4) − (0.5)(+4) = −4 kg·m/s ขนาด 4 (ไม่ใช่ 0 เพราะทิศเปลี่ยน)' },
+    { q: 'รถพลังลูกโป่ง ถ้าเพิ่มมวลรถแต่แรงจากลมและเวลาพ่นเท่าเดิม ผลจะเป็นอย่างไร', c: ['Δp เท่าเดิม แต่ความเร็วรถลดลง', 'Δp เพิ่มขึ้น ความเร็วเพิ่มขึ้น', 'Δp ลดลง ความเร็วเท่าเดิม', 'รถไม่เคลื่อนที่'], a: 0, e: 'J = F·Δt เท่าเดิม Δp จึงเท่าเดิม แต่ v = Δp/m รถหนักขึ้นจึงได้ความเร็วน้อยลง' },
+    { q: 'ข้อใดเป็นคู่แรงกิริยา–ปฏิกิริยาของรถพลังลูกโป่ง', c: ['น้ำหนักรถ กับ แรงที่พื้นดันรถ', 'ลูกโป่งดันลมไปข้างหลัง กับ ลมดันลูกโป่งไปข้างหน้า', 'แรงเสียดทาน กับ แรงจากลม', 'ล้อหน้า กับ ล้อหลัง'], a: 1, e: 'คู่แรงกิริยา–ปฏิกิริยากระทำต่อวัตถุคนละก้อน ขนาดเท่ากัน ทิศตรงข้าม: ลูกโป่งดันลม ↔ ลมดันลูกโป่ง' },
+    { q: 'ความชันของกราฟโมเมนตัม–เวลา (p–t) บอกปริมาณใด', c: ['มวล', 'ความเร็ว', 'แรงลัพธ์', 'การกระจัด'], a: 2, e: 'ความชัน = Δp/Δt = ΣF จึงเป็นแรงลัพธ์ที่กระทำต่อวัตถุ' },
+  ];
+  const Q_MAIN = Q.slice();
+  let qSet = 'main';
+  function useSet(m) {
+    qSet = m; Q.length = 0;
+    if (m === 'main') Q.push(...Q_MAIN);
+    else { const pool = Q_MAIN.concat(EXTRA).map((x) => x); for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+      pool.slice(0, 5).forEach((x, k) => Q.push({ ...x, q: `${k + 1}. ` + x.q.replace(/^\d+\.\s*/, '') })); }
+  }
+  const L = ['ก.', 'ข.', 'ค.', 'ง.'];
+  let idx = 0, score = 0, answered = false;
+  const results = [];
+
+  // 3 มิติ: เครื่องหมายคำถามลอย + ไฟ 5 ดวงแสดงผลแต่ละข้อ
+  const title = makeLabel('#b3d9ff', 0.9); title.position.set(0, 0.42, 0); title.setText('แบบทดสอบ 5 ข้อ'); root.add(title);
+  const qmark = makeLabel('#ffd91a', 0.5); qmark.scale.set(0.5, 0.5 / 8, 1); root.add(qmark);
+  const big = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.035, 16, 48), mat(0x3373e6, { metalness: 0.2 }));
+  big.position.set(0, 0.22, 0); root.add(big);
+  const lights = [];
+  for (let i = 0; i < 5; i++) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.045, 20, 14), mat(0x4d5466));
+    m.position.set(-0.36 + i * 0.18, 0.05, 0.28); root.add(m); lights.push(m);
+  }
+
+  function paintLights() {
+    lights.forEach((m, i) => m.material.color.set(results[i] === true ? 0x4ade80 : results[i] === false ? 0xf87171 : 0x4d5466));
+  }
+
+  function render() {
+    const body = $('qBody');
+    if (idx >= Q.length) {
+      $('qHead').textContent = 'สรุปผลแบบทดสอบ';
+      const comment = score === Q.length ? 'เยี่ยมมาก!' : score >= 3 ? 'ดีมาก' : 'ลองทบทวนอีกครั้งนะ';
+      if (score === Q.length) { Sound.fanfare(); confetti(); }
+      body.innerHTML = `<div class="score">คะแนนของคุณ ${score} / ${Q.length}</div><div class="msg" style="text-align:center">${comment}</div>
+        <div class="info muted" style="text-align:center">${qSet === 'main' ? 'จดคะแนนลงในใบกิจกรรมที่ 1 ข้อ 5 ได้เลย' : 'ชุดสุ่มใช้ฝึกเพิ่ม (คะแนนที่จดลงใบกิจกรรมให้ใช้ชุดหลัก)'}</div>
+        <div class="row"><button class="btn on" id="qRestart">ทำชุดหลักใหม่</button><button class="btn" id="qRand" style="background:#7c3aed">🎲 สุ่มชุดใหม่ (คลัง 15 ข้อ)</button></div>`;
+      $('qRestart').onclick = () => { useSet('main'); idx = 0; score = 0; results.length = 0; answered = false; paintLights(); render(); };
+      $('qRand').onclick = () => { useSet('rand'); idx = 0; score = 0; results.length = 0; answered = false; paintLights(); render(); };
+      return;
+    }
+    const q = Q[idx];
+    $('qHead').textContent = `${qSet === 'main' ? 'ชุดหลัก' : 'ชุดสุ่ม'} ข้อ ${idx + 1} / ${Q.length}     คะแนน ${score}`;
+    body.innerHTML = (idx === 0 ? `<div class="chips"><button id="qSetMain" class="${qSet === 'main' ? 'on' : ''}">ชุดหลัก 5 ข้อ</button><button id="qSetRand" class="${qSet === 'rand' ? 'on' : ''}">🎲 สุ่มจากคลัง 15 ข้อ</button></div>` : '') + `<div class="q">${q.q}</div>` +
+      q.c.map((c, i) => `<button class="choice" data-i="${i}">${L[i]} ${c}</button>`).join('') +
+      `<div class="info" id="qFeed"></div><div class="row"><button class="btn on" id="qNext" style="display:none">${idx === Q.length - 1 ? 'ดูคะแนน' : 'ข้อต่อไป'}</button></div>`;
+    body.querySelectorAll('.choice').forEach((b) => b.onclick = () => answer(+b.dataset.i));
+    if (idx === 0) { $('qSetMain').onclick = () => { if (!answered) { useSet('main'); render(); } }; $('qSetRand').onclick = () => { if (!answered) { useSet('rand'); render(); } }; }
+    $('qNext').onclick = () => { idx++; answered = false; render(); };
+    answered = false;
+  }
+
+  function answer(i) {
+    if (answered) return;
+    answered = true;
+    const q = Q[idx], ok = i === q.a;
+    if (ok) score++;
+    ok ? Sound.ding() : Sound.buzz();
+    results[idx] = ok;
+    paintLights();
+    $('qBody').querySelectorAll('.choice').forEach((b) => {
+      const k = +b.dataset.i;
+      if (k === q.a) b.classList.add('right');
+      else if (k === i) b.classList.add('wrong');
+    });
+    $('qFeed').innerHTML = (ok ? '<span class="good"><b>ถูกต้อง!</b></span> ' : '<span class="bad"><b>เฉลย</b></span> ') + q.e;
+    $('qHead').textContent = `${qSet === 'main' ? 'ชุดหลัก' : 'ชุดสุ่ม'} ข้อ ${idx + 1} / ${Q.length}     คะแนน ${score}`;
+    $('qNext').style.display = '';
+  }
+
+  qmark.position.set(0, 0.22, 0);
+  qmark.setText('?');
+  qmark.scale.set(0.9, 0.9 / 8, 1);
+  render();
+  let t = 0;
+  return { update: (dt) => { t += dt; big.rotation.y = t * 1.2; big.position.y = 0.22 + Math.sin(t * 2) * 0.02; }, onShow: () => {} };
+}
+
+// ---------- ฉาก C: ห้องทดลองรถลูกโป่ง ----------
+function buildSceneC(root) {
+  const sizeNames = ['เล็ก', 'กลาง', 'ใหญ่'];
+  const thrustF0 = [0.12, 0.16, 0.20];      // แรงจากลมสูงสุด (N)
+  const thrustT = [1.0, 1.3, 1.6];          // เวลาที่ลมพ่น (s)
+  // หลอดหัวฉีด: แคบ = แรงน้อยแต่พ่นนาน, กว้าง = แรงมากแต่พ่นสั้น (การดลจากลม F·Δt ใกล้เคียงกัน)
+  const NOZ = [{ n: 'แคบ', f: 0.6, t: 1.667 }, { n: 'ปกติ', f: 1, t: 1 }, { n: 'กว้าง', f: 1.6, t: 0.625 }];
+  const FLOORS = [{ n: 'กระเบื้อง', k: 0.8 }, { n: 'พื้นไม้', k: 1 }, { n: 'พรม', k: 2 }];
+  const muSmooth = 0.08, muRough = 0.20, dragK = 0.004, g = 9.81;
+  const trackM = 5, WPM = 0.3, startX = -0.75;
+  const S = { t1: -1, t2: -1, size: 1, massG: 60, smooth: true, noz: 1, floor: 1, nb: 1, running: false, simT: 0, vel: 0, dist: 0, pMax: 0, net: 0, acc: 0, next: 0, trial: 0, results: [], cnt2: trialCounter(), jit: 1, series: null };
+
+  // ลู่ทดลอง
+  const track = new THREE.Mesh(new THREE.BoxGeometry(trackM * WPM + 0.1, 0.008, 0.22), mat(0x2f3646));
+  track.position.set(startX + trackM * WPM / 2, 0, 0); root.add(track);
+  const zone = new THREE.Mesh(new THREE.BoxGeometry(WPM, 0.01, 0.22), mat(0xffd91a, { transparent: true, opacity: 0.45 }));
+  zone.position.set(startX + 1.5 * WPM, 0.002, 0); root.add(zone);
+  for (let m = 0; m <= trackM; m++) {
+    const tick = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.012, 0.22), mat(0xffffff));
+    tick.position.set(startX + m * WPM, 0.003, 0); root.add(tick);
+    const lab = makeLabel('#ffffff', 0.32); lab.position.set(startX + m * WPM, 0.03, 0.17); lab.setText(`${m} m`); root.add(lab);
+  }
+  const zoneLab = makeLabel('#ffd91a', 0.5); zoneLab.position.set(startX + 1.5 * WPM, 0.03, -0.17); zoneLab.setText('ช่วงจับเวลา 1–2 m'); root.add(zoneLab);
+
+  // รถลูกโป่ง
+  const car = new THREE.Group(); root.add(car);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.012, 0.09), mat(0xe8d5a8)); body.position.y = 0.03; car.add(body);
+  const wheels = [];
+  for (const x of [-0.045, 0.045]) for (const z of [-0.055, 0.055]) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.01, 20), mat(0xd93333));
+    w.rotation.x = Math.PI / 2; w.position.set(x, 0.02, z); car.add(w); wheels.push(w);
+  }
+  const balloon = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), mat(0xff6fa8, { roughness: 0.35 }));
+  car.add(balloon);
+  const balloon2 = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), mat(0x7cc7ff, { roughness: 0.35 })); balloon2.visible = false; car.add(balloon2);
+  const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.07, 10), mat(0xffffff));
+  nozzle.rotation.z = Math.PI / 2; nozzle.position.set(-0.075, 0.045, 0); car.add(nozzle);
+  const puffs = [];
+  const puffMat = new THREE.MeshBasicMaterial({ color: 0xcfefff, transparent: true, opacity: 0.8 });
+  const puffGeo = new THREE.SphereGeometry(1, 8, 6);
+  let puffTimer = 0;
+
+  const forceArrow = makeArrow(0xff3333), pArrow = makeArrow(0x33d9ff);
+  const forceLabel = makeLabel('#ff6b6b', 0.42), pLabel = makeLabel('#33d9ff', 0.5);
+  root.add(forceArrow, pArrow, forceLabel, pLabel);
+
+  const graph = new Graph($('cGraph'), { tMax: 6, pMax: 0.15, pStep: 0.05, fmt: (p) => p.toFixed(2), maxSeries: 3 });
+  const seriesColors = ['#ffd91a', '#33d9ff', '#ff7326', '#4ade80', '#d08cff'];
+  const fGraph = new Graph($('cFGraph'), { tMax: 6, pMax: 0.2, pMin: -0.05, pStep: 0.05, fmt: (p) => p.toFixed(2), yLabel: 'ΣF (N)', maxSeries: 1 });
+  let fSeries = null;
+
+  // --- UI ---
+  document.querySelectorAll('#sizeRow button').forEach((b) => b.onclick = () => { if (S.running) return; S.size = +b.dataset.size; refreshSetting(); });
+  $('cM').oninput = (e) => { if (S.running) { e.target.value = S.massG; return; } S.massG = +e.target.value; refreshSetting(); };
+  $('wSmooth').onclick = () => { if (!S.running) { S.smooth = true; refreshSetting(); } };
+  $('wRough').onclick = () => { if (!S.running) { S.smooth = false; refreshSetting(); } };
+  $('launchBtn').onclick = launch;
+  $('clearC').onclick = () => { if (S.running) return; S.results = []; S.cnt2.clear(); S.trial = 0; graph.clear(); fGraph.clear(); $('cArea').innerHTML = ''; resetCar(); refreshTable(); $('cLive').textContent = 'ปรับตัวแปร แล้วกด “ปล่อยรถ!”'; };
+
+  const mu = () => +((S.smooth ? muSmooth : muRough) * FLOORS[S.floor].k).toFixed(3);
+  const F0n = () => thrustF0[S.size] * NOZ[S.noz].f * S.nb, Tn = () => thrustT[S.size] * NOZ[S.noz].t;
+  const thrust = (t) => (t < Tn() ? F0n() * (S.jit || 1) * (1 - t / Tn()) : 0);
+  const chipRow = (id, arr, key, label) => { $(id).innerHTML = arr.map((o, i) => `<button data-i="${i}">${label(o, i)}</button>`).join('');
+    $(id).querySelectorAll('button').forEach((b) => b.onclick = () => { if (S.running) return; S[key] = +b.dataset.i; refreshSetting(); }); };
+  chipRow('nozRow', NOZ, 'noz', (o) => `หลอด${o.n}`);
+  chipRow('floorRow', FLOORS, 'floor', (o) => o.n);
+
+  function refreshSetting() {
+    document.querySelectorAll('#sizeRow button').forEach((b) => b.classList.toggle('on', +b.dataset.size === S.size));
+    $('wSmooth').classList.toggle('on', S.smooth); $('wRough').classList.toggle('on', !S.smooth);
+    $('nozRow').querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.i === S.noz));
+    $('floorRow').querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.i === S.floor));
+    balloon2.visible = S.nb === 2; nozzle.scale.set([0.6, 1, 1.8][S.noz], 1, [0.6, 1, 1.8][S.noz]);
+    const m = S.massG / 1000;
+    $('cMLab').textContent = `มวลรถ  m = ${S.massG} g  (${F3(m)} kg)`;
+    $('cSetting').textContent = `แรงจากลมสูงสุด ${F2(F0n())} N  พ่นนาน ${F2(Tn())} s  (การดลจากลม ≈ ${F3(F0n() * Tn() / 2)} N·s)     แรงเสียดทาน ${F3(mu() * m * g)} N (μ = ${mu()})`;
+    if (!S.running) setBalloon(1);
+  }
+
+  function resetCar() { Object.assign(S, { simT: 0, vel: 0, dist: 0, pMax: 0, net: 0, acc: 0, next: 0 }); car.position.x = startX; setBalloon(1); }
+
+  function setBalloon(left) {
+    const r = [0.03, 0.04, 0.05][S.size] * left;
+    balloon.scale.setScalar(r);
+    balloon.position.set(0.0, 0.036 + r, S.nb === 2 ? -0.022 : 0);
+    balloon2.scale.setScalar(r); balloon2.position.set(0.0, 0.036 + r, 0.022);
+  }
+
+  function launch() {
+    if (S.running) return;
+    resetCar();
+    S.running = true; S.trial++;
+    S.jit = jitter(0.05);   // ลูกโป่งที่สูบเท่ากันแต่ละครั้ง แรงลมยังแกว่งเล็กน้อย (±5%)
+    S.series = graph.add(seriesColors[(S.trial - 1) % seriesColors.length]);
+    S.series.tag = null;
+    fGraph.series = [];
+    fSeries = fGraph.add('#ff6b6b', '', 'rgba(255,107,107,0.35)');
+    S.Jpos = 0; S.t1 = -1; S.t2 = -1;
+    $('cArea').innerHTML = '';
+    Sound.whoosh(Tn() + 0.3);
+    S.stuck = F0n() * S.jit <= mu() * (S.massG / 1000) * g;
+    fGraph.pMax = Math.max(0.2, Math.ceil(F0n() * 1.1 / 0.1) * 0.1); fGraph.pStep = fGraph.pMax > 0.4 ? 0.1 : 0.05;
+    $('launchBtn').disabled = true;
+    if (S.stuck) $('cLive').innerHTML = '<span class="bad"><b>แรงจากลมน้อยกว่าแรงเสียดทาน รถไม่ออกตัว!</b></span><br>ลองลดมวลรถ ใช้ล้อลื่น พื้นลื่นขึ้น หรือใช้ลูกโป่งใหญ่ขึ้น';
+  }
+
+  function step(h) {
+    const m = S.massG / 1000, F = thrust(S.simT), fric = mu() * m * g;
+    if (S.vel <= 0.0001) { S.vel = 0; S.net = F > fric ? F - fric : 0; }
+    else S.net = F - fric - dragK * S.vel * S.vel;
+    S.vel += S.net / m * h;
+    if (S.vel < 0) { S.vel = 0; S.net = 0; }
+    S.dist += S.vel * h;
+    S.simT += h;
+    if (S.t1 < 0 && S.dist >= 1) S.t1 = S.simT;
+    if (S.t2 < 0 && S.dist >= 2) S.t2 = S.simT;
+    S.pMax = Math.max(S.pMax, m * S.vel);
+    if (S.net > 0) S.Jpos += S.net * h;
+    while (S.next <= S.simT && S.next <= 6) { S.series.pts.push([S.next, m * S.vel]); fSeries.pts.push([S.next, S.net]); S.next += 0.05; }
+    if ((S.simT > Tn() && S.vel <= 0) || S.simT > 20) finish();
+  }
+
+  function finish() {
+    S.running = false;
+    $('launchBtn').disabled = false;
+    const key = [S.size, S.massG, S.smooth, S.noz, S.floor, S.nb].join('|'), n = S.cnt2.next(key);
+    S.results.push({ key, n, label: [sizeNames[S.size], S.massG, (S.smooth ? 'ลื่น' : 'ฝืด'), `หลอด${NOZ[S.noz].n} · ${FLOORS[S.floor].n}`], v: [S.pMax, S.dist] });
+    if (S.pMax > graph.pMax * 0.95) { graph.pMax = Math.ceil(S.pMax * 1.15 / 0.05) * 0.05; graph.pStep = graph.pMax > 0.3 ? 0.1 : 0.05; graph.draw(); }
+    if (S.results.length > 12) S.results.shift();
+    if (S.stuck || S.dist < 0.001) $('cLive').innerHTML = `<span class="bad">ครั้งที่ ${n} รถไม่ออกตัว</span> เพราะแรงจากลมน้อยกว่าแรงเสียดทาน`;
+    else $('cLive').innerHTML = `จบการทดลองครั้งที่ ${n} จาก 3 ${n < 3 ? '(ปล่อยซ้ำค่าเดิมอีก ' + (3 - n) + ' ครั้ง)' : '— ครบแล้ว ดูค่าเฉลี่ยในแถวสีทอง'}<br>p สูงสุด = ${F3(S.pMax)} kg·m/s     ระยะทาง = ${F2(S.dist)} m` + (S.dist >= 3 ? '   <span class="good"><b>ไกลเกิน 3 m!</b></span>' : '');
+    setBalloon(1);
+    refreshTable();
+    fGraph.draw();
+    $('cArea').innerHTML = S.pMax > 0.0005
+      ? `พื้นที่ใต้กราฟแรงลัพธ์–เวลา (ส่วนที่แรงเป็นบวก) = การดล J = <b>${F3(S.Jpos)} N·s</b><br><span class="good">เท่ากับ p สูงสุดของรถ ${F3(S.pMax)} kg·m/s พอดี → J = Δp</span><br>ส่วนที่ติดลบคือแรงเสียดทานทำให้รถช้าลงจนหยุด`
+      : 'แรงลัพธ์เป็นศูนย์ตลอด จึงไม่มีการดล รถไม่ได้โมเมนตัม';
+    if (S.pMax > 0.0005) $('cArea').innerHTML += S.t2 > 0
+      ? `<br>ช่วง 1–2 m ใช้เวลา ${F2(S.t2 - S.t1)} s → v เฉลี่ย = 1 m ÷ ${F2(S.t2 - S.t1)} s = <b>${F2(1 / (S.t2 - S.t1))} m/s</b> (วิธีเดียวกับจับเวลารถจริง)`
+      : '<br>รถไปไม่ถึง 2 m จึงจับเวลาช่วง 1–2 m ไม่ได้';
+  }
+
+  function refreshTable() {
+    const rr = withAverages(S.results);
+    $('cTable').innerHTML = '<tr><th>ลูกโป่ง</th><th>มวล (g)</th><th>ล้อ</th><th>หลอด · พื้น</th><th>ครั้งที่</th><th>p สูงสุด (kg·m/s)</th><th>ระยะ (m)</th></tr>' +
+      (rr.length ? rr.map((r) => `<tr${r.avg ? ` style="${TRIAL_CSS}"` : ''}><td>${r.label[0]}</td><td>${r.label[1]}</td><td>${r.label[2]}</td><td>${r.label[3]}</td><td>${r.avg ? 'เฉลี่ย' : r.n}</td><td>${F3(r.v[0])}</td><td>${F2(r.v[1])}</td></tr>`).join('')
+        : '<tr><td colspan="7" class="muted">ยังไม่มีผล ปล่อยรถค่าเดิม 3 ครั้งต่อชุด ระบบจะหาค่าเฉลี่ยให้ (แถวสีทอง)</td></tr>');
+  }
+
+  function spawnPuff() {
+    const p = new THREE.Mesh(puffGeo, puffMat.clone());
+    p.position.set(car.position.x - 0.11, 0.045, (Math.random() - 0.5) * 0.015);
+    p.userData = { age: 0, vx: -0.25 - Math.random() * 0.1, vy: (Math.random() - 0.3) * 0.05 };
+    root.add(p); puffs.push(p);
+  }
+
+  function update(dt) {
+    if (S.running) {
+      S.acc += dt;
+      while (S.acc >= 0.01 && S.running) { S.acc -= 0.01; step(0.01); }
+      const m = S.massG / 1000;
+      car.position.x = startX + Math.min(S.dist, trackM + 0.3) * WPM;
+      for (const w of wheels) w.rotation.y += S.vel * WPM / 0.02 * dt;
+      const T = Tn();
+      setBalloon(Math.max(0.3, Math.sqrt(Math.max(0, Math.min(1, 1 - S.simT / T)))));
+      if (thrust(S.simT) > 0) { puffTimer += dt; while (puffTimer > 0.03) { puffTimer -= 0.03; spawnPuff(); } }
+      const cx = car.position.x;
+      forceArrow.setTo(cx, 0.17, 0, Math.max(-0.3, Math.min(0.3, S.net / 0.2 * 0.18)));
+      forceLabel.position.set(cx, 0.21, -0.07);
+      forceLabel.setText(Math.abs(S.net) > 0.0005 ? `ΣF = ${F2(S.net)} N` : '');
+      pArrow.setTo(cx, 0.25, 0, Math.min(0.45, m * S.vel / 0.15 * 0.3));
+      pLabel.position.set(cx, 0.3, 0);
+      pLabel.setText(S.vel > 0.001 ? `p = ${F3(m * S.vel)} kg·m/s` : '');
+      S._ui = (S._ui || 0) + dt;
+      const uiNow = S._ui > 0.07 || !S.running; if (uiNow) S._ui = 0;   // วาดกราฟ/ตัวเลขบนแผง ~14 ครั้ง/วินาที ให้ภาพ 3 มิติลื่น
+      if (uiNow) { graph.draw(); fGraph.draw(); }
+      if (uiNow && S.running && !S.stuck) {
+        $('cLive').innerHTML = `t = ${F1(S.simT)} s     v = ${F2(S.vel)} m/s     ระยะ = ${F2(S.dist)} m<br>p = mv = ${F3(m * S.vel)} kg·m/s     ΣF = ${F3(S.net)} N` +
+          (thrust(S.simT) > 0 ? '   (ลมกำลังพ่น)' : '   (ลมหมด รถค่อย ๆ ช้าลง)');
+      }
+    } else { forceArrow.visible = false; forceLabel.setText(''); }
+    drawPair();
+    for (let i = puffs.length - 1; i >= 0; i--) {
+      const p = puffs[i], d = p.userData;
+      d.age += dt;
+      const life = 0.45;
+      if (d.age > life) { root.remove(p); p.material.dispose(); puffs.splice(i, 1); continue; }
+      p.position.x += d.vx * dt; p.position.y += d.vy * dt;
+      const s = (0.006 + 0.012 * d.age / life) * (1 - d.age / life);
+      p.scale.setScalar(Math.max(0.001, s));
+      p.material.opacity = 0.8 * (1 - d.age / life);
+    }
+  }
+
+  // ----- แรงคู่กิริยา–ปฏิกิริยา -----
+  const airArrow = makeArrow(0xc77dff), reArrow = makeArrow(0x4ade80);
+  const airLab = makeLabel('#c77dff', 0.5), reLab = makeLabel('#4ade80', 0.5);
+  root.add(airArrow, reArrow, airLab, reLab);
+  let showPair = true;
+  $('pairBtn').onclick = () => { showPair = !showPair; $('pairBtn').classList.toggle('on', showPair); };
+  function drawPair() {
+    const Th = S.running ? thrust(S.simT) : 0, cx = car.position.x;
+    if (!showPair || Th <= 0) { airArrow.visible = reArrow.visible = false; airLab.setText(''); reLab.setText(''); return; }
+    const len = Math.min(0.3, Th / 0.2 * 0.16);
+    airArrow.setTo(cx - 0.115, 0.045, 0.02, -len, 0.008);
+    reArrow.setTo(cx - 0.07, 0.115, 0.02, len, 0.008);
+    airLab.position.set(cx - 0.2, 0.09, 0.12); airLab.setText(`รถดันอากาศไปข้างหลัง ${F3(Th)} N`);
+    reLab.position.set(cx + 0.05, 0.155, 0.12); reLab.setText(`อากาศดันรถไปข้างหน้า ${F3(Th)} N`);
+  }
+  function explain() {
+    const m = S.massG / 1000, fr = mu() * m * g, F0 = F0n();
+    const last = S.results[S.results.length - 1];
+    const L = [`<b>ขั้น 1</b> มวลรถ ${S.massG} g = ${F3(m)} kg · แรงเสียดทาน f = μmg = ${mu()} × ${F3(m)} × 9.81 = <b>${F3(fr)} N</b>`,
+      `<b>ขั้น 2</b> แรงจากลมสูงสุด ${F2(F0)} N ${F0 > fr ? `มากกว่าแรงเสียดทาน รถจึงออกตัวได้ · แรงลัพธ์ตอนเริ่ม ΣF = ${F2(F0)} − ${F3(fr)} = <b>${F3(F0 - fr)} N</b>` : '<span class="bad">น้อยกว่าแรงเสียดทาน รถจึงไม่ออกตัว</span>'}`,
+      `<b>ตัวแปรที่เลือก</b> ลูกโป่ง${sizeNames[S.size]} 1 ลูก · หลอด${NOZ[S.noz].n} (แรง ×${NOZ[S.noz].f} พ่นนาน ×${NOZ[S.noz].t}) · ${FLOORS[S.floor].n} (μ = ${mu()})`,
+      `<b>ขั้น 3</b> ความเร่งตอนเริ่ม a = ΣF ÷ m = ${F3(Math.max(0, F0 - fr))} ÷ ${F3(m)} = <b>${F2(Math.max(0, F0 - fr) / m)} m/s²</b>`];
+    if (last && S.pMax > 0.0005) {
+      L.push(`<b>ขั้น 4</b> ครั้งล่าสุด p สูงสุด = <b>${F3(S.pMax)} kg·m/s</b> → ความเร็วสูงสุด v = p ÷ m = ${F3(S.pMax)} ÷ ${F3(m)} = <b>${F2(S.pMax / m)} m/s</b>`);
+      L.push(`<b>ขั้น 5</b> พื้นที่ใต้กราฟ ΣF–t ส่วนบวก = การดล J = ${F3(S.Jpos)} N·s ≈ p สูงสุด → <b>J = Δp</b>`);
+      if (S.t2 > 0) L.push(`<b>ขั้น 6</b> ช่วง 1–2 m ใช้เวลา ${F2(S.t2 - S.t1)} s → v เฉลี่ย = 1 ÷ ${F2(S.t2 - S.t1)} = <b>${F2(1 / (S.t2 - S.t1))} m/s</b>`);
+    } else L.push('<b>ขั้น 4</b> กด “ปล่อยรถ!” แล้วกด 💡 อีกครั้ง จะเห็นการคำนวณ p สูงสุด การดล และความเร็วเฉลี่ยจากผลจริง');
+    return W(L);
+  }
+  resetCar(); refreshSetting(); refreshTable();
+  return { update, explain, onShow: () => { graph.draw(); fGraph.draw(); } };
+}
+
+// ---------- ฉาก D: คู่มือประกอบรถ ----------
+function buildSceneD(root) {
+  const titles = ['ขั้นที่ 1 / 5 : ตัวถัง', 'ขั้นที่ 2 / 5 : เพลาในหลอด', 'ขั้นที่ 3 / 5 : ล้อ', 'ขั้นที่ 4 / 5 : ลูกโป่งกับหลอดหัวฉีด', 'ขั้นที่ 5 / 5 : เช็กลิสต์ก่อนทดสอบ'];
+  const texts = [
+    'ตัดฟิวเจอร์บอร์ดเป็นฐานรถ กว้างไม่เกิน 15 ซม. ยาวไม่เกิน 20 ซม.',
+    'ติดหลอดดูด 2 หลอดใต้ฐานด้วยเทปใส แล้วสอดไม้เสียบลูกชิ้นเข้าไปในหลอด เป็นเพลาหน้าและเพลาหลัง',
+    'เจาะรูตรงกลางฝาขวด 4 ฝา แล้วเสียบเข้าที่ปลายเพลาทั้ง 2 ข้าง',
+    'สอดหลอดหัวฉีดเข้าไปในปากลูกโป่ง พันยางรัดให้แน่น แล้วติดหลอดบนฐาน ให้ปลายหลอดยื่นออกทางด้านหลังรถ',
+    'แตะแต่ละข้อเมื่อตรวจแล้ว ครบ 5 ข้อจึงนำรถไปทดสอบ',
+  ];
+  const warns = ['', 'จุดเตือน: เพลาทั้ง 2 อันต้องขนานกัน ถ้าไม่ขนาน รถจะวิ่งเบี่ยงและเสียโมเมนตัม',
+    'จุดเตือน: ล้อต้องไม่เสียดสีตัวถัง เว้นช่องห่างเล็กน้อย ไม่อย่างนั้นแรงเสียดทานจะทำให้รถช้าลง',
+    'จุดเตือน: หัวฉีดต้องอยู่ตรงแนวกลางรถ ไม่อย่างนั้นแรงจากลมจะดันรถให้เบี้ยว', ''];
+  const checks = ['1. ล้อทั้ง 4 หมุนได้คล่อง ไม่ติดขัด', '2. เพลาหน้าและเพลาหลังขนานกัน', '3. ล้อไม่เสียดสีกับตัวถัง', '4. หัวฉีดอยู่ตรงแนวกลางรถ', '5. ลูกโป่งติดกับหลอดแน่น ลมไม่รั่ว'];
+  const done = [false, false, false, false, false];
+  let stepNo = 0;
+
+  // ชิ้นส่วน (ขนาดจริง 20 × 15 ซม. ย่อลง)
+  const parts = [new THREE.Group(), new THREE.Group(), new THREE.Group(), new THREE.Group()];
+  parts.forEach((p) => root.add(p));
+  const board = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.022, 0.45), mat(0xe8d5a8)); board.position.y = 0.11; parts[0].add(board);
+  for (const x of [-0.2, 0.2]) {
+    const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.42, 12), mat(0xffffff, { transparent: true, opacity: 0.75 }));
+    straw.rotation.x = Math.PI / 2; straw.position.set(x, 0.085, 0); parts[1].add(straw);
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.6, 8), mat(0xb5824a));
+    stick.rotation.x = Math.PI / 2; stick.position.set(x, 0.085, 0); parts[1].add(stick);
+    for (const z of [-0.27, 0.27]) {
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.03, 28), mat(0xd93333));
+      cap.rotation.x = Math.PI / 2; cap.position.set(x, 0.085, z); parts[2].add(cap);
+    }
+  }
+  const balloon = new THREE.Mesh(new THREE.SphereGeometry(0.11, 28, 18), mat(0xff6fa8, { roughness: 0.35 }));
+  balloon.scale.set(1.15, 0.9, 0.9); balloon.position.set(0.08, 0.24, 0); parts[3].add(balloon);
+  const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.42, 12), mat(0xffffff));
+  nozzle.rotation.z = Math.PI / 2; nozzle.position.set(-0.17, 0.15, 0); parts[3].add(nozzle);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.006, 8, 20), mat(0xf2c200));
+  band.rotation.y = Math.PI / 2; band.position.set(-0.04, 0.15, 0); parts[3].add(band);
+
+  const warnPos = [null, [0.2, 0.085, 0.24], [0.2, 0.085, 0.235], [-0.38, 0.15, 0]];
+  const warnDot = new THREE.Mesh(new THREE.SphereGeometry(0.035, 20, 14), new THREE.MeshBasicMaterial({ color: 0xff2020, transparent: true, depthTest: false }));
+  warnDot.renderOrder = 8; root.add(warnDot);
+  const stepLabel = makeLabel('#b3d9ff', 0.8); stepLabel.position.set(0, 0.45, 0); root.add(stepLabel);
+  const drops = [0, 0, 0, 0];
+
+  $('dBack').onclick = () => { if (stepNo > 0) { stepNo--; render(); } };
+  $('dNext').onclick = () => { stepNo = stepNo < 4 ? stepNo + 1 : 0; if (stepNo === 0) done.fill(false); render(true); };
+
+  function render(forward) {
+    $('dTitle').textContent = titles[stepNo];
+    $('dText').textContent = texts[stepNo];
+    $('dWarn').textContent = warns[stepNo];
+    $('dNext').textContent = stepNo < 4 ? 'ถัดไป' : 'เริ่มใหม่';
+    $('dBack').disabled = stepNo === 0;
+    stepLabel.setText(titles[stepNo]);
+    parts.forEach((p, i) => { p.visible = i <= Math.min(stepNo, 3); });
+    if (forward && stepNo <= 3) drops[stepNo] = 0.45;
+    if (stepNo === 0 && forward) drops.fill(0), drops[0] = 0.45;
+    const box = $('dChecks');
+    if (stepNo === 4) {
+      box.innerHTML = checks.map((c, i) => `<label class="check ${done[i] ? 'done' : ''}"><input type="checkbox" data-i="${i}" ${done[i] ? 'checked' : ''}>${c}</label>`).join('');
+      box.querySelectorAll('input').forEach((el) => el.onchange = () => { done[+el.dataset.i] = el.checked; render(); });
+      const n = done.filter(Boolean).length;
+      $('dStatus').innerHTML = n === 5 ? '<span class="good">ครบ 5 ข้อแล้ว พร้อมนำรถไปทดสอบ!</span>' : `ตรวจแล้ว ${n} / 5 ข้อ`;
+      if (n === 5 && !render.celebrated) { render.celebrated = true; Sound.fanfare(); confetti(); }
+      if (n < 5) render.celebrated = false;
+    } else { box.innerHTML = ''; $('dStatus').textContent = ''; }
+  }
+
+  let t = 0;
+  function update(dt) {
+    t += dt;
+    parts.forEach((p, i) => { drops[i] = Math.max(0, drops[i] - dt * 0.9); p.position.y = drops[i] * drops[i] * 2.2; });
+    const wp = warnPos[stepNo];
+    warnDot.visible = !!wp;
+    if (wp) {
+      warnDot.position.set(...wp);
+      const s = 1 + 0.35 * Math.sin(t * 8);
+      warnDot.scale.setScalar(s);
+      warnDot.material.opacity = 0.55 + 0.45 * Math.abs(Math.sin(t * 4));
+    }
+  }
+
+  drops[0] = 0.45;
+  render();
+  return { update, onShow: () => {} };
+}
+
+// ---------- เริ่มระบบ AR ----------
+let current = -1;
+const sceneEls = ['sceneA', 'sceneB', 'sceneC', 'sceneD'].map($);
+const scenes = [];
+
+function showPanel(i) {
+  current = i;
+  $('panel').style.display = 'flex';
+  $('panelTitle').textContent = SCENE_NAMES[i];
+  sceneEls.forEach((el, k) => el.classList.toggle('on', k === i));
+  requestAnimationFrame(() => scenes[i] && scenes[i].onShow());
+}
+
+$('collapseBtn').onclick = () => {
+  const p = $('panel');
+  p.classList.toggle('collapsed');
+  $('collapseBtn').textContent = p.classList.contains('collapsed') ? 'ขยาย' : 'ย่อ';
+  if (!p.classList.contains('collapsed') && current >= 0) requestAnimationFrame(() => scenes[current].onShow());
+};
+
+// ===== แผน 1: การ์ดความรู้ (ปุ่ม 📘) =====
+const KNOW = [
+  [ // ฉาก A
+    { t: 'โมเมนตัมคืออะไร', h: `<span class="eq">p = mv</span>โมเมนตัม (p) คือ “ปริมาณการเคลื่อนที่” ของวัตถุ ได้จากมวล (kg) คูณความเร็ว (m/s) หน่วยจึงเป็น <b>kg·m/s</b><br>
+      วัตถุที่หยุดนิ่งมีโมเมนตัมเป็นศูนย์ แม้จะหนักมากก็ตาม และวัตถุเบาที่เร็วมากก็มีโมเมนตัมมากได้ เช่น กระสุนปืน` },
+    { t: 'ทำไมรถบรรทุกจึงหยุดยากกว่า', h: `ในฉากนี้ รถบรรทุก 8,000 kg วิ่ง 10 m/s มีโมเมนตัม 8,000 × 10 = <b>80,000 kg·m/s</b><br>
+      รถเก๋ง 1,200 kg ต้องวิ่งเร็วถึง 80,000 ÷ 1,200 ≈ <b>66.7 m/s (240 km/h)</b> จึงจะมีโมเมนตัมเท่ากัน<br>
+      ถ้าเบรกด้วยแรงเท่ากัน 20,000 N เวลาที่ใช้หยุด Δt = Δp ÷ F → รถบรรทุก 4 s แต่รถเก๋งที่วิ่ง 10 m/s ใช้เพียง 0.6 s รถที่มีโมเมนตัมมากจึงหยุดยากกว่า` },
+    { t: 'โมเมนตัมเป็นปริมาณเวกเตอร์', h: `โมเมนตัมมีทั้งขนาดและทิศเหมือนความเร็ว ต้องกำหนดทิศบวกก่อนเสมอ เช่น ทางขวาเป็นบวก<br>
+      ลูกบอล 0.5 kg วิ่งไปทางขวา 4 m/s → p = <b>+2</b> kg·m/s แล้วเด้งกลับ 4 m/s → p = <b>−2</b> kg·m/s<br>
+      Δp = p หลัง − p ก่อน = (−2) − (+2) = <b>−4 kg·m/s</b> ไม่ใช่ศูนย์! เพราะลูกบอลต้องหยุดแล้วยังต้องวิ่งกลับอีก ผนังจึงต้องออกแรงมาก` },
+    { t: 'ที่มาของสูตร ΣF = Δp / Δt', h: `<div class="steps">
+      <div>เริ่มจากกฎข้อที่ 2 ของนิวตัน  <b>ΣF = ma</b></div>
+      <div>ความเร่ง คือ ความเร็วที่เปลี่ยนไปต่อเวลา  <b>a = (v − u) / Δt</b></div>
+      <div>แทนค่า a  →  <b>ΣF = m(v − u) / Δt</b></div>
+      <div>กระจาย m  →  <b>ΣF = (mv − mu) / Δt</b></div>
+      <div>mv คือโมเมนตัมหลัง mu คือโมเมนตัมก่อน  →  <b>ΣF = Δp / Δt</b></div>
+      <div>ย้าย Δt ไปคูณ  →  <b class="good">ΣF·Δt = Δp</b>  เรียก ΣF·Δt ว่า <b>การดล (J)</b></div></div>
+      <span class="noread">แตะ 🔈 เพื่อฟังทีละขั้น</span>` },
+    { t: 'ความชันของกราฟ p–t คือแรงลัพธ์', h: `ในแท็บ “ออกแรง” กราฟโมเมนตัม–เวลาเป็นเส้นตรง เพราะแรงคงที่<br>
+      ความชัน = Δp / Δt = ΣF → แรง 2,000 N กราฟชัน 2,000 ทุก 1 วินาที ถ้าแรง 2 เท่า กราฟชันขึ้น 2 เท่า<br>
+      ส่วนมวลรถไม่เปลี่ยนความชัน! รถเบาและรถหนักได้ Δp เท่ากัน แต่รถเบาได้ความเร็วมากกว่า (v = Δp/m)` },
+    { t: 'ระวังสับสน: โมเมนตัม กับ พลังงานจลน์', h: `<span class="eq">p = mv     Ek = ½mv²</span>
+      ถ้าความเร็วเพิ่มเป็น 3 เท่า → โมเมนตัมเพิ่ม <b>3 เท่า</b> แต่พลังงานจลน์เพิ่ม <b>9 เท่า</b><br>
+      โมเมนตัมเป็นเวกเตอร์ (มีทิศ ติดลบได้) ส่วนพลังงานจลน์เป็นสเกลาร์ (ไม่มีทิศ ไม่ติดลบ)` },
+    { t: 'รู้หรือไม่: ตีลูกตามไปให้สุด', h: `นักกอล์ฟ นักเทนนิส และนักแบดมินตันจะ “ตีตามลูก” (follow-through) ให้ไม้สัมผัสลูกนานขึ้น<br>
+      การดล J = F·Δt มากขึ้น ลูกจึงได้โมเมนตัม (Δp) มากขึ้นและพุ่งไปเร็วกว่า` },
+  ],
+  [ // ฉาก B
+    { t: 'สรุปสูตรก่อนทำข้อสอบ', h: `<span class="eq">p = mv     J = ΣF·Δt = Δp     ΣF = Δp / Δt</span>
+      • หน่วยโมเมนตัม kg·m/s = หน่วยการดล N·s<br>• Δp = mv − mu (อย่าลืมเครื่องหมายเมื่อวัตถุเปลี่ยนทิศ)<br>
+      • แรงมากขึ้น → โมเมนตัมเปลี่ยนเร็วขึ้น     • เวลาชนนานขึ้น → แรงเฉลี่ยน้อยลง` },
+    { t: 'เทคนิคทำโจทย์ 4 ขั้น', h: `1) เขียนสิ่งที่โจทย์ให้ พร้อมหน่วย (แปลง g → kg, km/h → m/s ÷ 3.6)<br>2) กำหนดทิศบวก<br>3) เลือกสูตรที่มีตัวแปรครบ<br>4) แทนค่า คิดเลข แล้วตรวจหน่วยของคำตอบ` },
+  ],
+  [ // ฉาก C
+    { t: 'ลูกโป่งดันรถไปข้างหน้าได้อย่างไร', h: `ลูกโป่งบีบอากาศให้พุ่งออกทางหลอดไปข้างหลัง = <b>แรงกิริยา</b> ที่รถกระทำต่ออากาศ<br>
+      อากาศจึงดันรถกลับไปข้างหน้าด้วยแรงขนาดเท่ากันแต่ทิศตรงข้าม = <b>แรงปฏิกิริยา</b> (กฎข้อที่ 3 ของนิวตัน)<br>
+      ในฉากนี้ดูลูกศรคู่สีม่วงและสีเขียว ยาวเท่ากันเสมอ แต่กระทำต่อวัตถุคนละก้อน จึงไม่หักล้างกัน` },
+    { t: 'การดลจากลม = โมเมนตัมของรถ', h: `ขณะลมพ่น แรงลัพธ์บวกทำให้รถได้โมเมนตัมเพิ่ม พื้นที่ใต้กราฟ ΣF–t (ส่วนบวก) = การดล J = p สูงสุดของรถ<br>
+      เมื่อลมหมด เหลือแรงเสียดทานเป็นแรงลัพธ์ติดลบ โมเมนตัมจึงลดลงจนรถหยุด` },
+    { t: 'เคล็ดลับวิศวกร: ทำให้รถวิ่งไกล', h: `• ลดมวลรถ: แรงเท่าเดิม แต่รถเบาได้ความเร็วมากกว่า (v = J/m)<br>• ล้อลื่น เพลาขนาน: ลดแรงเสียดทานที่กินโมเมนตัม<br>
+      • ลูกโป่งใหญ่ พ่นนาน: การดล J = F·Δt มากขึ้น<br>• หัวฉีดตรงแนวรถ: แรงดันไปข้างหน้าเต็มที่ ไม่เสียไปด้านข้าง` },
+    { t: 'รู้หรือไม่: จรวดก็ใช้หลักเดียวกัน', h: `จรวดพ่นแก๊สร้อนออกด้านหลังด้วยความเร็วสูงมาก แก๊สจึงดันจรวดไปข้างหน้า<br>
+      จรวดไม่ได้ “ดันอากาศ” จึงบินได้แม้ในอวกาศที่ไม่มีอากาศ เหมือนรถลูกโป่งที่ถูกอากาศจากตัวเองดัน` },
+    { t: 'ทำไมต้องทดลองซ้ำ 3 ครั้ง', h: `ลูกโป่งที่สูบ “เท่ากัน” แต่ละครั้งยังมีแรงต่างกันเล็กน้อย ผลจึงแกว่ง<br>
+      การหาค่าเฉลี่ยจาก 3 ครั้ง (แถวสีทอง) ลดผลของความคลาดเคลื่อนแบบสุ่ม ทำให้เปรียบเทียบตัวแปรได้น่าเชื่อถือกว่า` },
+  ],
+  [ // ฉาก D
+    { t: 'จุดที่ทำให้รถเสียโมเมนตัม', h: `• <b>เพลาไม่ขนาน</b> รถเลี้ยวและล้อถูกพื้นด้านข้าง<br>• <b>ล้อเสียดสีตัวถัง</b> เกิดแรงเสียดทานเพิ่ม<br>• <b>หัวฉีดไม่ตรงแนว</b> แรงดันส่วนหนึ่งไปด้านข้าง<br>
+      ทั้งสามอย่างเพิ่มแรงที่ต้านการเคลื่อนที่ ทำให้โมเมนตัมลดลงเร็ว รถจึงวิ่งได้ใกล้ลง` },
+    { t: 'วัดความเร็วรถจริงแบบวิศวกร', h: `จับเวลาช่วง 1–2 เมตร แล้วคำนวณ v เฉลี่ย = 1 m ÷ เวลา<br>
+      จากนั้นหาโมเมนตัม p = m × v โดยชั่งมวลรถเป็นกิโลกรัม (เช่น 60 g = 0.060 kg) ทำ 3 ครั้งแล้วหาค่าเฉลี่ย` },
+  ],
+];
+const FORMULAS = [
+  '<div class="why"><b>p = mv</b> · <b>J = ΣF·Δt = Δp</b> · <b>ΣF = Δp/Δt</b></div>',
+  '<div class="why"><b>p = mv</b> · <b>J = ΣF·Δt = Δp</b> · <b>ΣF = Δp/Δt</b><br>ทำข้อสอบในแผงด้านล่าง แล้วดูคำอธิบายหลังตอบแต่ละข้อ</div>',
+  '<div class="why">กดปล่อยรถก่อน แล้วกด 💡 อีกครั้งเพื่อดูวิธีคิดจากผลจริง</div>',
+  '<div class="why">ฉากนี้เป็นคู่มือประกอบรถ ใช้สูตร v เฉลี่ย = ระยะทาง ÷ เวลา และ p = mv กับรถจริง</div>',
+];
+const W = (lines) => lines.map((l) => `<div class="why">${l}</div>`).join('');
+
+// =====================================================================
+// ส่วนเสริม: ให้ทุกเครื่องเข้าได้ (เปิดในแอป / ไม่มีกล้อง / เครื่องช้า / เน็ตอ่อน)
+// + แผ่นความรู้ ปุ่มดูวิธีคิด และอ่านให้ฟัง
+// =====================================================================
+const KIT = (() => {
+  const ua = navigator.userAgent || '';
+  const inApp = /Line\//i.test(ua) ? 'LINE' : /FBAN|FBAV|FB_IAB|FBIOS|FB4A/i.test(ua) ? 'Facebook' : /Messenger/i.test(ua) ? 'Messenger'
+    : /Instagram/i.test(ua) ? 'Instagram' : /TikTok|musical_ly|BytedanceWebview/i.test(ua) ? 'TikTok' : /MicroMessenger/i.test(ua) ? 'WeChat' : /Twitter/i.test(ua) ? 'X' : null;
+  const isAndroid = /Android/i.test(ua);
+  const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const camOK = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && window.isSecureContext !== false;
+  let lite = false;
+  try { lite = localStorage.getItem('arLite') === '1'; } catch (e) {}
+  if (!lite && navigator.deviceMemory && navigator.deviceMemory <= 2) lite = true;   // Android หน่วยความจำน้อย (เครื่องอื่นใช้การวัดความลื่นแทน)
+  let cfg = null, toastT = 0;
+
+  function toast(t, ms = 3500) {
+    const el = $('toast'); el.innerHTML = t; el.style.display = 'block';
+    clearTimeout(toastT); toastT = setTimeout(() => { el.style.display = 'none'; }, ms);
+  }
+  const pixelRatio = () => Math.min(window.devicePixelRatio || 1, lite ? 1.5 : 2);
+  // โหมดกล้อง: ภาพจากกล้องละเอียดไม่สูง วาดภาพ 3 มิติที่ความละเอียดพอดีจอ เหลือแรงเครื่องให้ระบบจับภาพ marker
+  function applyLite(r) { if (r) r.setPixelRatio(Math.min(window.devicePixelRatio || 1, lite ? 1 : 1.25)); }
+
+  // ตรวจความลื่น: ถ้าภาพกระตุกต่อเนื่อง เปิดโหมดประหยัดให้เอง
+  // ปรับความละเอียดภาพอัตโนมัติแบบเงียบ ๆ: เครื่องเริ่มหน่วง → ลดความละเอียดทีละนิด · ลื่นแล้ว → ค่อย ๆ คืนความคมชัด
+  // ลดได้หลายขั้นเมื่อเครื่องหน่วง แต่เพิ่มคืนได้ช้า ๆ และไม่เกินค่าเริ่มต้น จึงไม่สลับขึ้นลงจนภาพสะดุด
+  let acc = 0, frames = 0, prCur = null, prTop = null, good = 0, slow = 0, drops = 0;
+  const slowHooks = [];
+  function goLite() {
+    if (lite) return; lite = true;
+    slowHooks.forEach((h) => { try { h(); } catch (e) {} });
+  }
+  function onSlow(h) { slowHooks.push(h); if (lite) { try { h(); } catch (e) {} } }
+  function tick(raw, renderer) {
+    if (raw > 0.5 || document.hidden) { acc = 0; frames = 0; return; }   // เพิ่งกลับมาจากพับแอป/สลับแท็บ ไม่นับ
+    acc += raw; frames++;
+    if (acc < 1.5) return;
+    const fps = frames / acc; acc = 0; frames = 0;
+    if (performance.now() < 5000 || !renderer || !renderer.setPixelRatio) return;
+    if (prCur === null) { prCur = renderer.getPixelRatio ? renderer.getPixelRatio() : 1; prTop = prCur; }
+    if (fps < 40 && prCur > 1) { prCur = Math.max(1, +(prCur - 0.25).toFixed(2)); renderer.setPixelRatio(prCur); good = 0; drops++; }
+    else if (fps > 57 && prCur < prTop && drops < 3) { if (++good >= 8) { prCur = Math.min(prTop, +(prCur + 0.25).toFixed(2)); renderer.setPixelRatio(prCur); good = 0; } }
+    else good = 0;
+    if (fps < 28 && prCur <= 1) { if (++slow >= 3) goLite(); } else slow = 0;
+  }
+
+  // ---------- อ่านให้ฟัง (เสียงภาษาไทยของเครื่อง) ----------
+  // แบบเสียงพูด: เจ้าหญิง (หวาน ใส สดใส) · การ์ตูน (สูง เร็ว ตื่นเต้น) · ปกติ
+  const VOICES = {
+    princess: { lab: '👸 เจ้าหญิง', pitch: 1.22, rate: 0.98,
+      hi: ['สวัสดีจ้าเพื่อน ๆ! มาผจญภัยในโลกฟิสิกส์ด้วยกันนะ', 'ว้าว! ตื่นเต้นจังเลย มาฟังกันนะคะ', 'เย้! วันนี้เราจะได้ค้นพบเรื่องใหม่ด้วยกันจ้า', 'มาเถอะจ้า ไปดูความลับของโมเมนตัมกัน!'] },
+    cartoon: { lab: '🧸 การ์ตูน', pitch: 1.38, rate: 1.04, hi: ['ว้าว! มาฟังกันเลย!', 'เย้! มาเรียนรู้กันนะ!', 'ตื่นเต้นจัง! ฟังให้ดีนะ!', 'มาดูกันเลย!'] },
+    normal: { lab: '🙂 ปกติ', pitch: 1, rate: 0.95, hi: null },
+  };
+  const ORDER = ['princess', 'cartoon', 'normal'];
+  let voice = null, vstyle = 'princess';
+  try { const v = localStorage.getItem('arVoice2'); if (VOICES[v]) vstyle = v; } catch (e) {}
+  // เลือกเสียงภาษาไทยที่ชัดที่สุดของเครื่อง (เสียงคุณภาพสูงก่อน)
+  const pickVoice = () => { try { const vs = speechSynthesis.getVoices().filter((v) => /^th/i.test(v.lang));
+    const loc = vs.filter((v) => v.localService !== false); const pool = loc.length ? loc : vs;
+    voice = pool.find((v) => /premium|enhanced|ปรับปรุง|natural|neural/i.test(v.name)) || pool.find((v) => /kanya|narisa|premwadee|google/i.test(v.name)) || pool[0] || null; } catch (e) {} };
+  if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  function sayable(html) {
+    const d = document.createElement('div'); d.innerHTML = html.replace(/<br\s*\/?>/gi, '. ').replace(/<\/(div|p|li|h4)>/gi, '. ');
+    d.querySelectorAll('button, canvas, .noread').forEach((x) => x.remove());
+    let t = d.textContent;
+    t = t.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B50}\u{2B06}\u{2194}-\u{21FF}\u{FE0F}]/gu, ' ').replace(/\s*=\s*/g, ' = ').replace(/([A-Za-z])_([A-Z]) ([A-Za-z])_([A-Z])/g, '$1_$2 คูณ $3_$4').replace(/_/g, ' ของ ');
+    // 1) บอกชื่อสมการก่อนอ่านสมการ
+    const NAMES = [
+      [/m₁u₁ \+ m₂u₂ = m₁v₁ \+ m₂v₂/g, 'กฎการอนุรักษ์โมเมนตัม คือ '],
+      [/0 = m₁v₁ \+ m₂v₂/g, 'กฎการอนุรักษ์โมเมนตัมขณะดีดตัวแยก คือ '],
+      [/ΣF = Δp ?\/ ?Δt/g, 'กฎการเคลื่อนที่ข้อที่สองของนิวตันในรูปโมเมนตัม คือ '],
+      [/(^|[^Σ])(F = Δp ?\/ ?Δt)/g, 'แรงดลเฉลี่ย คือ ', 2],
+      [/J = Δp = F ?· ?Δt|J = F ?· ?Δt/g, 'การดล คือ '],
+      [/Δp = mv − mu|Δp = p หลัง − p ก่อน|Δp = m\(v − u\)/g, 'การเปลี่ยนโมเมนตัม คือ '],
+      [/(^|[^ΣΔA-Za-z])(p = mv)(?![₁₂])/g, 'สูตรโมเมนตัม คือ ', 2],
+      [/Ek = ½mv²/g, 'สูตรพลังงานจลน์ คือ '],
+      [/v = √\(2gh\)/g, 'สูตรความเร็วของวัตถุที่ตกจากที่สูง คือ '],
+    ];
+    for (const [re, name, grp] of NAMES) t = t.replace(re, (...a) => grp ? a[1] + name + a[2] : name + a[0]);
+    // 2) หน่วย
+    const UNITS = [[/kg·m\/s²/g, ' กิโลกรัมเมตรต่อวินาทีกำลังสอง'], [/kg·m\/s/g, ' กิโลกรัมเมตรต่อวินาที'], [/N·s/g, ' นิวตันวินาที'], [/m\/s²/g, ' เมตรต่อวินาทีกำลังสอง'],
+      [/km\/h/g, ' กิโลเมตรต่อชั่วโมง'], [/m\/s/g, ' เมตรต่อวินาที'], [/(\d) ?N(?![\w₁₂′])/g, '$1 นิวตัน'], [/(\d) J(?![\w₁₂′])/g, '$1 จูล'], [/(\d) ?kg\b/g, '$1 กิโลกรัม'],
+      [/(\d) g(?![\w₁₂′])/g, '$1 กรัม'], [/(\d) ?cm\b/g, '$1 เซนติเมตร'], [/(\d) s(?![\w₁₂′])/g, '$1 วินาที'], [/(\d) m(?![\w₁₂′])/g, '$1 เมตร'], [/(\d) ?%/g, '$1 เปอร์เซ็นต์'], [/(\d) ?°/g, '$1 องศา'],
+      [/\bkg\b/g, 'กิโลกรัม'], [/\bJ\b(?= *\))/g, 'จูล'], [/\(N\)/g, '(นิวตัน)'], [/\(s\)/g, '(วินาที)'], [/\(m\)/g, '(เมตร)'], [/\(g\)/g, '(กรัม)']];
+    for (const [a, b] of UNITS) t = t.replace(a, b);
+    // 3) อ่านตัวแปรเป็นชื่อปริมาณ เช่น p = โมเมนตัม, Δt = ช่วงเวลา, mv = มวลคูณความเร็ว
+    const VAR = { 'ΣEk': 'พลังงานจลน์รวม', 'Σp': 'โมเมนตัมรวม', 'ΣF': 'แรงลัพธ์', 'Σm': 'มวลรวม', 'Δp': 'การเปลี่ยนโมเมนตัม', 'Δt': 'ช่วงเวลา', 'Δv': 'การเปลี่ยนความเร็ว',
+      'F₁₂': 'แรงที่วัตถุที่หนึ่งกระทำต่อวัตถุที่สอง', 'F₂₁': 'แรงที่วัตถุที่สองกระทำต่อวัตถุที่หนึ่ง', 'Ek': 'พลังงานจลน์',
+      cos: 'โคไซน์', p: 'โมเมนตัม', m: 'มวล', f: 'แรงเสียดทาน', 'μ': 'สัมประสิทธิ์แรงเสียดทาน', d: 'ระยะยุบตัว', s: 'ระยะทาง', L: 'ความยาวสาย', 'θ': 'มุม', v: 'ความเร็ว', u: 'ความเร็วต้น', F: 'แรง', J: 'การดล', g: 'ความเร่งโน้มถ่วง', h: 'ความสูง', a: 'ความเร่ง', t: 'เวลา', E: 'พลังงาน', e: 'ความเด้ง', n: 'จำนวน' };
+    const KEYS = Object.keys(VAR).sort((x, y) => y.length - x.length);
+    const SUB = { '₁': 'ของวัตถุที่หนึ่ง', '₂': 'ของวัตถุที่สอง', '′': 'ใหม่' };
+    function speakRun(r) {
+      const out = []; let i = 0, prevOperand = false, ok = false;
+      const push = (w, operand) => { if (operand && prevOperand) out.push('คูณ'); out.push(w); prevOperand = operand; };
+      while (i < r.length) {
+        const ch = r[i];
+        const k = KEYS.find((key) => r.startsWith(key, i));
+        if (k) {
+          i += k.length; let w = VAR[k];
+          while (i < r.length && SUB[r[i]]) { w += SUB[r[i]]; i++; }
+          push(w, true); ok = true; continue;
+        }
+        const num = /^[0-9]+(\.[0-9]+)?/.exec(r.slice(i));
+        if (num) { push(num[0], true); i += num[0].length; continue; }
+        if (ch === '½') { push('ครึ่งหนึ่ง', true); i++; continue; }
+        if (ch === '√') { if (prevOperand) out.push('คูณ'); out.push('รากที่สองของ'); prevOperand = false; i++; continue; }
+        if (ch === '(') { if (prevOperand) out.push('คูณ'); prevOperand = false; i++; continue; }
+        if (ch === ')') { prevOperand = true; i++; if (r[i] === '²') { out.push('ทั้งหมดยกกำลังสอง'); i++; } continue; }
+        if (ch === '²') { out.push('กำลังสอง'); i++; continue; }
+        if (ch === '·') { out.push('คูณ'); prevOperand = false; i++; continue; }
+        if (ch === '/') { out.push('หารด้วย'); prevOperand = false; i++; continue; }
+        return null;   // มีตัวอักษรที่ไม่ใช่สัญลักษณ์ฟิสิกส์ เช่น คำภาษาอังกฤษ ให้อ่านตามเดิม
+      }
+      return ok ? ' ' + out.join(' ') + ' ' : null;
+    }
+    t = t.replace(/(?:[ΣΔ½√A-Za-z₁₂²()·/′μθ]|[0-9]+(?:\.[0-9]+)?)+/g, (r) => {
+      if (!/[A-Za-zμθ]/.test(r)) return r;
+      const sp = speakRun(r);
+      return sp === null ? r : sp;
+    });
+    // 4) เครื่องหมาย
+    const OPS = [[/\)\s*\(/g, ' คูณ '], [/(\d)\s*\((?=\s*[\d+−-])/g, '$1 คูณ '], [/(^|[\s(=])\+(?=\s*\d)/g, '$1 บวก '], [/ \/ /g, ' หารด้วย '], [/ \+ /g, ' บวก '], [/−/g, ' ลบ '], [/×/g, ' คูณ '], [/÷/g, ' หารด้วย '], [/(\d)\s*\/\s*(\d)/g, '$1 หารด้วย $2'],
+      [/ = /g, ' เท่ากับ '], [/=/g, ' เท่ากับ '], [/≈/g, ' ประมาณ '], [/∝/g, ' แปรผันตาม '], [/→/g, ' ดังนั้น '], [/≤/g, ' น้อยกว่าหรือเท่ากับ '], [/≥/g, ' มากกว่าหรือเท่ากับ '], [/[<]/g, ' น้อยกว่า '], [/[>]/g, ' มากกว่า '],
+      [/Δ/g, 'การเปลี่ยน '], [/Σ/g, 'ผลรวม '], [/½/g, 'ครึ่งหนึ่ง '], [/²/g, ' กำลังสอง'], [/√/g, 'รากที่สองของ '], [/[₁]/g, ' หนึ่ง'], [/[₂]/g, ' สอง'], [/[•·]/g, ' '], [/[()]/g, ' '], [/\//g, ' หารด้วย ']];
+    for (const [a, b] of OPS) t = t.replace(a, b);
+    return t.replace(/\s+/g, ' ').replace(/ \./g, '.').trim();
+  }
+  let sayQ = [], sayT = 0, keepT = 0;
+  function stopSpeak() { clearTimeout(sayT); clearInterval(keepT); sayQ = []; try { speechSynthesis.cancel(); } catch (e) {} }
+  function speak(html, quick = false) {
+    if (!('speechSynthesis' in window)) { toast('เบราว์เซอร์นี้อ่านออกเสียงไม่ได้'); return; }
+    stopSpeak(); pickVoice();
+    let text = sayable(html);
+    const VS = VOICES[vstyle];
+    if (VS.hi && !quick) {   // เปิดด้วยคำทักทายสั้น ๆ ให้ตื่นเต้น + เสียงวิบวับ
+      const hi = VS.hi;
+      text = hi[Math.floor(Math.random() * hi.length)] + '. ' + text;
+      try { Sound.init(); Sound.sparkle(0, 0.09); } catch (e) {}
+    }
+    if (!voice) toast('ถ้าไม่มีเสียง ให้ติดตั้งเสียงภาษาไทยในการตั้งค่าเครื่อง (การช่วยการเข้าถึง → เนื้อหาที่พูด)', 4500);
+    // แบ่งเป็นท่อนสั้น เพราะบางเครื่องตัดเสียงเมื่อข้อความยาว
+    // รวมประโยคเป็นท่อนยาวพอดี (ไม่เกิน ~220 ตัวอักษร) ให้พูดต่อเนื่อง ไม่หยุดเว้นทุกประโยค
+    const parts = []; let cur = '';
+    const add = (seg) => { if (!seg) return; if (cur && cur.length + seg.length + 1 > 220) { parts.push(cur); cur = seg; } else cur = cur ? cur + ' ' + seg : seg; };
+    for (const seg0 of text.replace(/([.!?])\s+/g, '$1\u0001').split('\u0001')) {
+      let rest = seg0.trim();
+      while (rest.length > 220) { let cut = rest.lastIndexOf(' ', 220); if (cut < 60) cut = 220; add(rest.slice(0, cut)); rest = rest.slice(cut).trim(); }
+      add(rest);
+    }
+    if (cur) parts.push(cur);
+    sayQ = parts.map((p, k) => {
+      const u = new SpeechSynthesisUtterance(p); u.lang = 'th-TH'; if (voice) u.voice = voice;
+      // เสียงการ์ตูน: เสียงสูง ใส พูดเร็วขึ้นเล็กน้อย แต่ยังชัด · เสียงปกติ: เสียงธรรมดา พูดช้าลงนิด
+      u.pitch = VS.pitch; u.rate = VS.rate;
+      if (k === parts.length - 1) u.onend = u.onerror = () => { clearInterval(keepT); if (VS.hi) { try { Sound.ding(); } catch (e) {} } };
+      return u;
+    });
+    const q = sayQ;
+    // รอเสี้ยววินาทีหลังหยุดเสียงเก่า (Chrome บางเครื่องจะทิ้งท่อนแรกถ้าสั่งพูดทันที)
+    sayT = setTimeout(() => {
+      if (q !== sayQ) return;
+      q.forEach((u) => speechSynthesis.speak(u));
+      // Chrome บนคอมพิวเตอร์ที่ใช้เสียงออนไลน์ จะหยุดพูดเองหลัง ~15 วินาที: กระตุ้นให้พูดต่อ
+      if (voice && voice.localService === false && !isAndroid) keepT = setInterval(() => { if (!speechSynthesis.speaking) return clearInterval(keepT); speechSynthesis.pause(); speechSynthesis.resume(); }, 10000);
+    }, 120);
+  }
+
+  // ---------- แผ่นความรู้ / วิธีคิด ----------
+  let sheetSay = '';
+  function openSheet(title, html, after) {
+    $('shTitle').textContent = title; $('shBody').innerHTML = html; $('shBody').scrollTop = 0; sheetSay = html;
+    $('sheet').classList.add('on');
+    $('shBody').querySelectorAll('[data-say]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); speak(b.closest('.kc, .why').innerHTML); });
+    if (after) after($('shBody'));
+  }
+  function closeSheet() { $('sheet').classList.remove('on'); stopSpeak(); }
+
+  function showKnow() {
+    const i = cfg.getCur(), cards = (cfg.know[i] || []).concat(cfg.knowAll || []);
+    const html = cards.map((c, k) => `<div class="kc" data-k="${k}"><h4><span>${c.t}</span><button data-say>🔈</button></h4>${c.h}</div>`).join('');
+    openSheet('📘 ความรู้ · ' + cfg.names[i], html || '<p class="muted">ฉากนี้ยังไม่มีการ์ดความรู้</p>', (body) => {
+      cards.forEach((c, k) => { if (c.w) { try { c.w(body.querySelector(`.kc[data-k="${k}"]`)); } catch (e) { console.error(e); } } });
+    });
+  }
+  function showWhy() {
+    const i = cfg.getCur(), s = cfg.scenes[i];
+    let html = null;
+    try { html = s && s.explain ? s.explain() : null; } catch (e) { console.error(e); }
+    if (!html) html = cfg.formulas[i] || '<p class="muted">ฉากนี้ไม่มีการคำนวณ</p>';
+    openSheet('💡 วิธีคิด · ' + cfg.names[i], '<div class="steps">' + html + '</div>', (body) => {
+      body.querySelectorAll('.steps > *').forEach((el, k) => { el.style.animationDelay = (k * 0.35) + 's'; });
+    });
+  }
+
+  // ---------- หน้าเริ่มต้น ----------
+  function setupStart(c) {
+    cfg = c;
+    const chk = $('liteChk'); chk.checked = lite;
+    chk.onchange = () => { lite = chk.checked; try { localStorage.setItem('arLite', lite ? '1' : '0'); } catch (e) {} };
+    $('start3dBtn').onclick = () => { Sound.init(); cfg.start3D(); };
+    $('knowBtn').onclick = showKnow; $('whyBtn').onclick = showWhy;
+    $('shClose').onclick = closeSheet; $('sheet').onclick = (e) => { if (e.target.id === 'sheet') closeSheet(); };
+    $('shSpeak').onclick = () => speak(sheetSay);
+    const vLab = () => { $('shVoice').textContent = VOICES[vstyle].lab; };
+    vLab();
+    $('shVoice').onclick = () => { vstyle = ORDER[(ORDER.indexOf(vstyle) + 1) % ORDER.length]; try { localStorage.setItem('arVoice2', vstyle); } catch (e) {} vLab(); stopSpeak(); Sound.init(); Sound.pop();
+      speak(vstyle === 'normal' ? 'เปลี่ยนเป็นเสียงปกติ' : vstyle === 'princess' ? 'สวัสดีจ้า! ฉันจะเป็นคนเล่าความรู้ให้ฟังนะ' : 'เย้! เสียงการ์ตูนมาแล้ว!', true); };
+    if (inApp) {
+      const url = location.href.split('#')[0];
+      const intent = isAndroid ? `intent://${location.host}${location.pathname}${location.search}#Intent;scheme=https;package=com.android.chrome;end` : '';
+      $('iab').innerHTML = `<b>เปิดอยู่ในแอป ${inApp}</b> กล้องอาจเปิดไม่ได้<br>` +
+        (isIOS ? 'แตะ <b>⋯</b> หรือ <b>ไอคอนเข็มทิศ</b> แล้วเลือก <b>“เปิดใน Safari”</b>' : 'แตะ <b>⋮</b> มุมขวาบน แล้วเลือก <b>“เปิดในเบราว์เซอร์”</b> หรือกดปุ่มด้านล่าง') +
+        '<br>หรือกดปุ่มสีฟ้า “ดูแบบ 3 มิติ” ได้ทันที' +
+        `<div class="row2">${intent ? `<a href="${intent}">เปิดใน Chrome</a>` : ''}<button id="copyLink">คัดลอกลิงก์</button></div>`;
+      $('iab').style.display = 'block'; $('start3dBtn').classList.add('hl');
+      $('copyLink').onclick = async () => {
+        try { await navigator.clipboard.writeText(url); toast('คัดลอกลิงก์แล้ว ไปวางใน Safari หรือ Chrome'); }
+        catch (e) { prompt('คัดลอกลิงก์นี้ไปเปิดใน Safari หรือ Chrome', url); }
+      };
+    }
+    if (!camOK) {
+      $('startMsg').style.color = '#ffd91a';
+      $('startMsg').textContent = window.isSecureContext === false ? 'ต้องเปิดผ่านลิงก์ https จึงจะใช้กล้องได้ ระหว่างนี้ใช้ปุ่มสีฟ้าได้' : 'เบราว์เซอร์นี้เปิดกล้องผ่านเว็บไม่ได้ ใช้ปุ่มสีฟ้า “ดูแบบ 3 มิติ” ได้เลย';
+      $('start3dBtn').classList.add('hl');
+    }
+    if (/[?&]mode=3d/.test(location.search)) setTimeout(() => $('start3dBtn').click(), 50);
+  }
+  function camFailed() {
+    $('start3dBtn').classList.add('hl');
+    $('startMsg').textContent = 'เปิดกล้องไม่ได้ ตรวจว่ากด “อนุญาต” ใช้กล้องแล้วลองใหม่ หรือกดปุ่มสีฟ้า “ดูแบบ 3 มิติ” ใช้งานต่อได้ทันที';
+  }
+  function afterStart() { $('tools').style.display = 'flex'; }
+
+  // ---------- โหมด 3 มิติ (ไม่ใช้กล้อง) ----------
+  const reduceMotion = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })();
+  // ฉากเด้งเข้าแบบนุ่มนวล (สเกล 0.8 → 1 แบบเด้งนิด ๆ)
+  function pop(obj) {
+    if (!obj || reduceMotion) return;
+    const t0 = performance.now(), d = 520;
+    const f = (now) => { const k = Math.min(1, (now - t0) / d), c = 1.70158, e = 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2);
+      obj.scale.setScalar(0.8 + 0.2 * e); if (k < 1) requestAnimationFrame(f); else obj.scale.setScalar(1); };
+    requestAnimationFrame(f);
+  }
+  function make3D() {
+    const renderer = new THREE.WebGLRenderer({ antialias: !lite && (window.devicePixelRatio || 1) < 2, powerPreference: 'high-performance', stencil: false });
+    renderer.setPixelRatio(Math.min(pixelRatio(), 1.5)); renderer.setSize(innerWidth, innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.domElement.style.touchAction = 'none';
+    $('ar').appendChild(renderer.domElement);
+    const scene = new THREE.Scene();
+    { // ฉากหลังไล่สีน้ำเงิน–ม่วงแบบนุ่ม ๆ (วาดครั้งเดียว ไม่กินแรงเครื่อง)
+      const cv = document.createElement('canvas'); cv.width = 4; cv.height = 256; const g = cv.getContext('2d');
+      const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#2b1d5c'); gr.addColorStop(0.45, '#1c2a55'); gr.addColorStop(1, '#0d1428');
+      g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+      const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; scene.background = tx;
+    }
+    // ละอองแสงลอยช้า ๆ รอบฉาก (160 จุด)
+    const dustN = reduceMotion ? 0 : 160, dustPos = new Float32Array(dustN * 3), dustSp = new Float32Array(dustN);
+    for (let i = 0; i < dustN; i++) { dustPos[i * 3] = (Math.random() - 0.5) * 6; dustPos[i * 3 + 1] = Math.random() * 2.2; dustPos[i * 3 + 2] = (Math.random() - 0.5) * 6; dustSp[i] = 0.02 + Math.random() * 0.05; }
+    const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xbfd7ff, size: 0.018, transparent: true, opacity: 0.55, depthWrite: false }));
+    dust.userData.noFit = true; scene.add(dust); onSlow(() => { dust.visible = false; });
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(0.5, 1, 1); scene.add(sun);
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.MeshLambertMaterial({ color: 0x26324f }));
+    floor.rotation.x = -Math.PI / 2; floor.position.y = -0.004; scene.add(floor);
+    const grid = new THREE.GridHelper(8, 40, 0x3d4d75, 0x2e3a5c); grid.position.y = -0.003; scene.add(grid);
+    const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.01, 100);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    Object.assign(controls, { enableDamping: true, maxPolarAngle: Math.PI * 0.495, minDistance: 0.25, maxDistance: 7, screenSpacePanning: true });
+    // กลุ่มแทน "บัตร marker" ที่วางราบบนโต๊ะ (แกน z ของบัตรชี้ขึ้น เหมือนใน AR)
+    function anchor(paper = true) {
+      const g = new THREE.Group(); g.rotation.x = -Math.PI / 2; scene.add(g);
+      if (paper) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.72), new THREE.MeshLambertMaterial({ color: 0xf3efe4 })); p.position.z = -0.002; g.add(p); }
+      return g;
+    }
+    let W = innerWidth, H = innerHeight, lastKey = '', lastObj = null, touched = false, refitT = 0;
+    renderer.domElement.addEventListener('pointerdown', () => { touched = true; fly = null; });
+    // พื้นที่ว่างบนจอที่ไม่ถูกแถบปุ่มและแผงควบคุมบัง
+    function freeRect() {
+      let l = 6, t = 100, r = W - 6, b = H - 6 - 46;   // เว้นที่ให้แถบสรุปค่า
+      const p = $('panel');
+      if (p && getComputedStyle(p).display !== 'none') {
+        const pr = p.getBoundingClientRect();
+        if (pr.height >= H * 0.85 && pr.left > W * 0.3) r = pr.left - 6; else b = Math.min(b, pr.top - 6 - 46);
+      }
+      if (b - t < 140) t = Math.max(44, b - 140);
+      return { l, t, r, b };
+    }
+    function corners(obj) {
+      scene.updateMatrixWorld(true);
+      const pts = [], v = new THREE.Vector3();
+      obj.traverseVisible((o) => {
+        if (o.userData.noFit) return;
+        if (o.isSprite) {
+          o.getWorldPosition(v); const sx = Math.abs(o.scale.x) * 0.5 * 0.8, sy = Math.abs(o.scale.y) * 0.5;
+          for (const dx of [-sx, sx]) for (const dy of [-sy, sy]) pts.push(v.clone().add(new THREE.Vector3(dx, dy, 0)));
+        } else if (o.isMesh && o.geometry) {
+          if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+          const bb = o.geometry.boundingBox; if (bb.isEmpty()) return;
+          for (const x of [bb.min.x, bb.max.x]) for (const y of [bb.min.y, bb.max.y]) for (const z of [bb.min.z, bb.max.z]) pts.push(new THREE.Vector3(x, y, z).applyMatrix4(o.matrixWorld));
+        }
+      });
+      if (!pts.length) pts.push(new THREE.Vector3(-0.5, 0, -0.4), new THREE.Vector3(0.5, 0.5, 0.4));
+      return pts;
+    }
+    let fly = null, flyOK = false;
+    window.refit3D = () => { if (lastObj) requestAnimationFrame(() => fit(lastObj)); };
+    function fit(obj) {
+      lastObj = obj; touched = false;
+      const R = freeRect();
+      const sc0 = obj.scale.clone(); obj.scale.set(1, 1, 1);   // วัดขนาดจริง (ไม่นับตอนกำลังเด้งเข้าฉาก)
+      const pts = corners(obj); obj.scale.copy(sc0); obj.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromPoints(pts);
+      const tv = Math.tan(camera.fov * Math.PI / 360), th = tv * W / H;
+      const tx = th * (R.r - R.l) / W * 0.96, ty = tv * (R.b - R.t) / H * 0.96;
+      const solve = (dir) => {
+      const target = box.getCenter(new THREE.Vector3());
+      const fwd = dir.clone().negate(), right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+      const up = new THREE.Vector3().crossVectors(right, fwd);
+      const ext = (d) => {   // ขอบเขตภาพที่ระยะ d (หน่วย tan)
+        const cam = target.clone().addScaledVector(dir, d);
+        let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, ok = true;
+        for (const p of pts) {
+          const q = p.clone().sub(cam), z = q.dot(fwd);
+          if (z < 0.05) { ok = false; break; }
+          const x = q.dot(right) / z, y = q.dot(up) / z;
+          x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        }
+        return { ok, x0, x1, y0, y1 };
+      };
+      let d = 1;
+      for (let it = 0; it < 3; it++) {
+        let lo = 0.3, hi = 12;
+        for (let k = 0; k < 30; k++) {
+          const m = (lo + hi) / 2, e = ext(m);
+          if (e.ok && (e.x1 - e.x0) <= 2 * tx && (e.y1 - e.y0) <= 2 * ty) hi = m; else lo = m;
+        }
+        d = hi;
+        const e = ext(d), mx = (e.x0 + e.x1) / 2, my = (e.y0 + e.y1) / 2;
+        target.addScaledVector(right, mx * d).addScaledVector(up, my * d);
+      }
+      return { d, target, dir };
+      };
+      // มองจากด้านหน้าเป็นหลัก ถ้าฉากยาวมากบนจอแนวตั้ง ให้มองเฉียงจะเห็นใหญ่กว่า
+      let best = solve(new THREE.Vector3(0, 0.6, 1).normalize());
+      const alt = solve(new THREE.Vector3(0.55, 0.65, 1).normalize());
+      if (alt.d < best.d * 0.8) best = alt;
+      const { d, target, dir } = best;
+      const p1 = target.clone().addScaledVector(dir, d);
+      if (!reduceMotion && flyOK && camera.position.lengthSq() > 0) fly = { t0: performance.now(), d: 650, p0: camera.position.clone(), p1, t0v: controls.target.clone(), t1: target.clone() };   // กล้องค่อย ๆ บินไปมุมใหม่
+      else if (!reduceMotion && !flyOK) {   // เปิดครั้งแรก: กล้องบินโฉบเข้าหาฉากแบบหนัง
+        const p0 = target.clone().add(p1.clone().sub(target).multiplyScalar(2.8).applyAxisAngle(new THREE.Vector3(0, 1, 0), 1.1)); p0.y += 0.6;
+        camera.position.copy(p0); controls.target.copy(target);
+        fly = { t0: performance.now(), d: 1500, p0, p1, t0v: target.clone(), t1: target.clone() };
+      } else { controls.target.copy(target); camera.position.copy(p1); }
+      flyOK = true;
+      controls.maxDistance = Math.max(7, d * 2.5);
+      lastKey = ''; controls.update();
+    }
+    // รวมการเปลี่ยนขนาดจอหลายครั้งติดกัน (เช่น แถบที่อยู่เว็บเลื่อนขึ้นลง) เป็นครั้งเดียว และข้ามถ้าขนาดไม่เปลี่ยน
+    let rzF = 0;
+    function onResize() {
+      if (rzF) return;
+      rzF = requestAnimationFrame(() => { rzF = 0; if (innerWidth === W && innerHeight === H) return;
+        W = innerWidth; H = innerHeight; renderer.setSize(W, H); camera.aspect = W / H; camera.updateProjectionMatrix(); lastKey = ''; });
+    }
+    window.addEventListener('resize', onResize);
+    // ปุ่มซูม (สำหรับคนที่ใช้สองนิ้วถ่างจอไม่ถนัด): ขยายดูวัตถุใกล้ ๆ ให้ชัดขึ้น
+    const zb = document.createElement('div'); zb.id = 'zoom3d';
+    zb.innerHTML = '<button data-z="0.75" aria-label="ซูมเข้า">＋</button><button data-z="1.33" aria-label="ซูมออก">－</button><button data-z="0" aria-label="มุมเดิม">⟲</button>';
+    document.body.appendChild(zb);
+    zb.querySelectorAll('button').forEach((b) => b.onclick = (e) => {
+      e.stopPropagation(); const k = +b.dataset.z;
+      if (!k) { if (lastObj) fit(lastObj); return; }
+      touched = true;
+      const off = camera.position.clone().sub(controls.target).multiplyScalar(k);
+      if (off.length() < controls.minDistance || off.length() > controls.maxDistance) return;
+      fly = { t0: performance.now(), d: 280, p0: camera.position.clone(), p1: controls.target.clone().add(off), t0v: controls.target.clone(), t1: controls.target.clone() };
+    });
+    let Rc = null, Rt = 0;
+    let lastNow = performance.now();
+    function frame() {
+      const now = performance.now(), fdt = Math.min(0.05, (now - lastNow) / 1000); lastNow = now;
+      for (let i = 0; i < dustN; i++) { dustPos[i * 3 + 1] += dustSp[i] * fdt; if (dustPos[i * 3 + 1] > 2.2) dustPos[i * 3 + 1] = 0; }
+      if (dustN) dustGeo.attributes.position.needsUpdate = true;
+      if (fly) { const k = Math.min(1, (now - fly.t0) / fly.d), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+        camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0v, fly.t1, e); if (k >= 1) fly = null; }
+      if (!Rc || now - Rt > 300) { Rc = freeRect(); Rt = now; }
+      const R = Rc, key = [R.l, R.t, R.r, R.b, W, H].map(Math.round).join(',');
+      if (key !== lastKey) {
+        const first = lastKey === ''; lastKey = key;
+        camera.setViewOffset(W, H, W / 2 - (R.l + R.r) / 2, H / 2 - (R.t + R.b) / 2, W, H);
+        if (!first && lastObj && !touched) { clearTimeout(refitT); refitT = setTimeout(() => { if (!touched) fit(lastObj); }, 250); }
+      }
+      controls.update();
+    }
+    const hint = $('hint3d'); hint.style.display = 'block'; hint.style.opacity = 1;
+    setTimeout(() => { hint.style.opacity = 0; }, 3500); setTimeout(() => { hint.style.display = 'none'; }, 4600);
+    renderer.domElement.addEventListener('pointerdown', () => { Sound.init(); }, { passive: true });
+    return { renderer, scene, camera, controls, anchor, fit, frame };
+  }
+
+  // ---------- เก็บไฟล์ไว้ในเครื่อง ให้เปิดได้แม้เน็ตอ่อน ----------
+  function registerSW(path, scope) {
+    if (!('serviceWorker' in navigator) || location.protocol !== 'https:') return;
+    window.addEventListener('load', () => { navigator.serviceWorker.register(path, { scope }).catch(() => {}); });
+  }
+
+  return { inApp, isIOS, isAndroid, camOK, get lite() { return lite; }, onSlow, toast, tick, applyLite, speak, stopSpeak, sayable, openSheet, setupStart, camFailed, afterStart, make3D, registerSW, pop };
+})();
+window.__sayable = KIT.sayable;   // ใช้ทดสอบการอ่านสมการ
+
+const BUILDERS = () => [buildSceneA, buildSceneB, buildSceneC, buildSceneD];
+const SHORT_NAMES = ['A โมเมนตัม', 'B ข้อสอบ', 'C รถลูกโป่ง', 'D ประกอบ'];
+const EXTRA_TABS = '';
+
+// ===== โหมด 3 มิติ (ไม่ใช้กล้อง): หลายฉาก เลือกที่แถบด้านบน =====
+async function start3D() {
+  $('start').style.display = 'none';
+  try { await Promise.race([document.fonts.load('700 84px Sarabun'), new Promise((r) => setTimeout(r, 1500))]); } catch (e) {}
+  const V = KIT.make3D(); FX.view = V;
+  const groups = [];
+  BUILDERS().forEach((b, i) => {
+    const g = V.anchor(); const root = new THREE.Group(); root.rotation.x = Math.PI / 2; g.add(root);
+    scenes[i] = b(root); g.visible = false; groups.push(g);
+  });
+  const tabs = $('viewTabs');
+  tabs.innerHTML = SHORT_NAMES.map((n, i) => `<button data-i="${i}">${n}</button>`).join('') + EXTRA_TABS + '<a href="./" title="กลับไปใช้กล้อง">📷</a>';
+  let touched = false;
+  V.renderer.domElement.addEventListener('pointerdown', () => { touched = true; });
+  function sel(i) {
+    groups.forEach((g, k) => { g.visible = k === i; });
+    KIT.pop(groups[i]);
+    tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.i === i));
+    showPanel(i); touched = false;
+    requestAnimationFrame(() => V.fit(groups[i]));
+    setTimeout(() => { if (!touched) V.fit(groups[i]); }, 1200);   // โมเดลรถโหลดเสร็จแล้วจัดมุมกล้องอีกครั้ง
+  }
+  tabs.querySelectorAll('button').forEach((b) => b.onclick = () => sel(+b.dataset.i));
+  tabs.style.display = 'flex';
+  $('slowBtn').style.display = 'block'; $('soundBtn').style.display = 'block';
+  KIT.afterStart();
+  try { groups.forEach((g) => g.visible = true); V.renderer.compile(V.scene, V.camera); } catch (e) {}   // เตรียมภาพทุกฉากไว้ก่อน เปลี่ยนฉากแล้วไม่สะดุด
+  groups.forEach((g) => g.visible = false);
+  sel(0);
+  const clock = new THREE.Clock();
+  V.renderer.setAnimationLoop(() => {
+    const raw = clock.getDelta(); KIT.tick(raw, V.renderer);
+    const dt = Math.min(raw, 0.05) * timeScale * fxStep(Math.min(raw, 0.05));
+    scenes.forEach((s, i) => { if (groups[i].visible) s.update(dt); });   // คำนวณเฉพาะฉากที่เปิดอยู่ เครื่องเบาลง
+    V.frame(); V.renderer.render(V.scene, V.camera); updateLabels(V.camera, V.renderer); fxAfterRender(V.renderer);
+  });
+}
+
+async function start() {
+  $('startBtn').disabled = true;
+  Sound.init();
+  $('startMsg').style.color = '#9fb4d8';
+  $('startMsg').textContent = 'กำลังเปิดกล้องและโหลดภาพ marker...';
+  try { await Promise.race([document.fonts.load('700 84px Sarabun'), new Promise((r) => setTimeout(r, 1500))]); } catch (e) {}
+  let MindARThree;
+  try { ({ MindARThree } = await import('mindar-image-three')); }
+  catch (e) { $('startBtn').disabled = false; $('startMsg').style.color = ''; $('startMsg').textContent = 'โหลดระบบกล้อง AR ไม่สำเร็จ (เน็ตอาจช้า) กดลองใหม่ หรือใช้ปุ่มสีฟ้า'; KIT.camFailed(); console.error(e); return; }
+
+  const mindar = new MindARThree({
+    container: $('ar'),
+    imageTargetSrc: './targets.mind',
+    maxTrack: 1,
+    uiScanning: 'no',
+    filterMinCF: 0.0001, filterBeta: 0.001,   // ลดการสั่นของภาพ 3 มิติบนบัตร
+    warmupTolerance: 3, missTolerance: 10,     // เจอเร็ว และไม่กะพริบหายเมื่อหลุดเป้าแวบเดียว
+    filterMinCF: 0.0001,
+    filterBeta: 0.001,
+  });
+  const { renderer, scene, camera } = mindar;
+  KIT.applyLite(renderer);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(0.5, 1, 1); scene.add(sun);
+
+  const builders = [buildSceneA, buildSceneB, buildSceneC, buildSceneD];
+  for (let i = 0; i < 4; i++) {
+    const anchor = mindar.addAnchor(i);
+    const root = new THREE.Group();
+    root.rotation.x = Math.PI / 2;   // ให้เนื้อหาตั้งขึ้นจากกระดาษที่วางราบบนโต๊ะ
+    anchor.group.add(root);
+    scenes[i] = builders[i](root);
+    anchor.onTargetFound = () => {
+      KIT.pop(root);
+      $('chip').classList.add('found');
+      $('chipText').textContent = SCENE_NAMES[i];
+      if (current !== i) showPanel(i);
+    };
+    anchor.onTargetLost = () => {
+      $('chip').classList.remove('found');
+      $('chipText').textContent = 'ส่องกล้องไปที่ภาพ A, B, C หรือ D';
+    };
+  }
+
+  try {
+    await mindar.start();
+  } catch (err) {
+    $('startBtn').disabled = false;
+    $('startMsg').style.color = '';
+    $('startMsg').textContent = 'เปิดกล้องไม่ได้ ตรวจว่าเปิดผ่านลิงก์ https และกดอนุญาตให้ใช้กล้องแล้ว จากนั้นลองใหม่'; KIT.camFailed();
+    console.error(err);
+    return;
+  }
+  $('start').style.display = 'none';
+  KIT.afterStart();
+  $('chip').style.display = 'flex';
+  $('slowBtn').style.display = 'block';
+  $('soundBtn').style.display = 'block';
+
+  const clock = new THREE.Clock();
+  renderer.setAnimationLoop(() => {
+    const raw = clock.getDelta(); KIT.tick(raw, renderer);
+    const dt = Math.min(raw, 0.05) * timeScale * fxStep(Math.min(raw, 0.05));
+    scenes.forEach((s, i) => { if (i === current) s.update(dt); });   // คำนวณเฉพาะฉากที่เปิดอยู่ เครื่องเบาลง
+    renderer.render(scene, camera); updateLabels(camera, renderer); fxAfterRender(renderer);
+  });
+  window.addEventListener('resize', () => { if (current >= 0) scenes[current].onShow(); });
+}
+
+$('startBtn').onclick = start;
+KIT.setupStart({ names: SCENE_NAMES, getCur: () => (current < 0 ? 0 : current), scenes, know: KNOW, formulas: FORMULAS, start3D });
+KIT.registerSW('./sw.js', './');
+</script>
+</body>
+</html>
