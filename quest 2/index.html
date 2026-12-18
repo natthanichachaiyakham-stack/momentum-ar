@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1330">
+<title>Physics Quest AR · ฟิสิกส์ ม.4</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;800&display=swap" rel="stylesheet">
+<script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.8.3/dist/es-module-shims.js"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<style>
+:root{--bg:#0d1330;--bg2:#151d45;--card:#1b2557;--ink:#eef2ff;--mut:#a9b3d9;--acc:#ff7a1a;--ok:#22c55e;--bad:#ef4444;--gold:#ffc83d;--line:#2c3a7a;--vh3d:42vh;--top:56px}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.55 Sarabun,"Sukhumvit Set",Thonburi,system-ui,sans-serif;overscroll-behavior:none}
+button{font:inherit;color:inherit;cursor:pointer;border:0;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+/* แถบบน */
+#top{position:fixed;inset:0 0 auto 0;height:calc(var(--top) + env(safe-area-inset-top));padding:env(safe-area-inset-top) 8px 0;display:flex;align-items:center;gap:6px;background:linear-gradient(#0d1330ee,#0d133099);z-index:30}
+#top .t{flex:1;font-weight:800;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{min-width:44px;height:44px;border-radius:14px;background:#ffffff14;display:inline-flex;align-items:center;justify-content:center;font-size:20px;padding:0 10px}
+.ib.on{background:var(--acc)}
+#xp{font-weight:800;font-size:14px;background:#ffc83d22;color:var(--gold);border-radius:12px;padding:6px 10px;white-space:nowrap}
+/* ฉาก 3 มิติ */
+#view{position:fixed;left:0;right:0;top:calc(var(--top) + env(safe-area-inset-top));height:var(--vh3d);overflow:hidden;background:radial-gradient(ellipse at 50% 30%,#2a3a8a 0%,#111a44 55%,#0b1028 100%);z-index:1}
+#view.full{height:calc(100% - var(--top) - env(safe-area-inset-top))}
+#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+#view.ar #cam{display:block}
+#view.ar{background:#000}
+#gl{position:absolute;inset:0;width:100%!important;height:100%!important;display:block;touch-action:none}
+#vtools{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px;z-index:2}
+.vt{min-width:40px;height:40px;font-size:18px;background:#000a;color:#fff;padding:0}
+.ar-only{display:none}
+#view.ar .ar-only{display:inline-flex}
+body.fs #sheet{display:none}
+#hint3d{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font-size:13px;background:#0008;padding:4px 12px;border-radius:12px;color:#fff;pointer-events:none;white-space:nowrap;transition:opacity .4s}
+/* แผงล่าง */
+#sheet{position:fixed;left:0;right:0;bottom:0;top:calc(var(--top) + env(safe-area-inset-top) + var(--vh3d));overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--bg2);border-radius:22px 22px 0 0;box-shadow:0 -8px 30px #0008;padding:14px 14px calc(18px + env(safe-area-inset-bottom));z-index:10}
+#sheet.hub{top:calc(var(--top) + env(safe-area-inset-top) + 34vh)}
+@media (orientation:landscape) and (min-width:700px){
+  #view{right:44%;height:calc(100% - var(--top) - env(safe-area-inset-top))}
+  #sheet,#sheet.hub{left:56%;top:calc(var(--top) + env(safe-area-inset-top));border-radius:22px 0 0 0}
+}
+h1{font-size:24px;line-height:1.2;margin:4px 0 6px}
+h2{font-size:19px;line-height:1.25;margin:4px 0 8px}
+h3{font-size:16px;margin:10px 0 6px}
+p{margin:6px 0}
+.mut{color:var(--mut);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 14px;margin:10px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{min-height:46px;padding:8px 16px;border-radius:14px;background:#ffffff18;font-weight:700;line-height:1.25}
+.btn.pri{background:var(--acc);color:#fff;box-shadow:0 4px 0 #b4520f}
+.btn.pri:active{transform:translateY(3px);box-shadow:0 1px 0 #b4520f}
+.btn.ok{background:var(--ok);color:#06210f}
+.btn.big{width:100%;font-size:18px;min-height:54px}
+.btn[disabled]{opacity:.45;pointer-events:none}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.chip{display:inline-block;padding:2px 10px;border-radius:999px;background:#ffffff18;font-size:13px;font-weight:700}
+/* หน้าแรก */
+.unit{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;margin:8px 0}
+.unit .ic{width:52px;height:52px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:28px;flex:none}
+.unit .nm{font-weight:800;line-height:1.25}
+.unit .st{font-size:13px;color:var(--mut)}
+.bar{height:8px;border-radius:8px;background:#ffffff18;overflow:hidden;margin-top:6px}
+.bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),var(--acc))}
+.lesson{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:#ffffff0d;border-radius:14px;padding:10px 12px;margin:6px 0;min-height:52px}
+.lesson .no{width:34px;height:34px;border-radius:10px;background:#ffffff18;display:flex;align-items:center;justify-content:center;font-weight:800;flex:none}
+.stars{color:var(--gold);letter-spacing:1px;white-space:nowrap}
+/* ด่าน */
+#steps{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin:-2px 0 6px;scrollbar-width:none}
+#steps button{flex:none;min-height:40px;padding:4px 12px;border-radius:12px;background:#ffffff12;font-size:14px;font-weight:700;white-space:nowrap}
+#steps button.cur{background:var(--acc);color:#fff}
+#steps button.done{background:#22c55e33;color:#a7f3c0}
+.opt{display:block;width:100%;text-align:left;min-height:48px;padding:10px 14px;margin:6px 0;border-radius:14px;background:#ffffff12;font-weight:600;line-height:1.35}
+.opt.right{background:#22c55e;color:#06210f}
+.opt.wrong{background:#ef4444;color:#fff}
+.opt.sel{outline:3px solid var(--gold)}
+.feedback{padding:10px 12px;border-radius:12px;margin:8px 0;font-weight:600}
+.feedback.ok{background:#22c55e22;color:#b9f5cf}
+.feedback.bad{background:#ef444422;color:#fecaca}
+.log{font-size:14px;max-height:150px;overflow:auto}
+.log div{padding:4px 0;border-bottom:1px dashed #ffffff22}
+.tag{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:6px 12px;border-radius:12px;background:#ffffff14;margin:4px;font-weight:600;line-height:1.3}
+.tag.pick{outline:3px solid var(--gold)}
+.tag.done{background:#22c55e44;color:#c9f7d9}
+.timer{height:6px;background:#ffffff18;border-radius:6px;overflow:hidden;margin:6px 0}
+.timer>i{display:block;height:100%;background:var(--gold);transition:width .25s linear}
+input.in{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:#0d1330;color:var(--ink);font:inherit;font-size:18px;padding:8px 12px}
+table.tb{width:100%;border-collapse:collapse;font-size:14px}
+table.tb th,table.tb td{border:1px solid #ffffff22;padding:5px 6px;text-align:center}
+table.tb th{background:#ffffff12}
+svg text{font-family:Sarabun,system-ui,sans-serif}
+/* ป๊อปอัป */
+#toast{position:fixed;left:50%;top:calc(var(--top) + env(safe-area-inset-top) + 10px);transform:translate(-50%,-20px);opacity:0;transition:.3s;background:#000c;color:#fff;padding:8px 16px;border-radius:14px;font-weight:700;z-index:60;pointer-events:none;max-width:90vw;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#modal{position:fixed;inset:0;background:#000a;z-index:50;display:none;align-items:center;justify-content:center;padding:16px}
+#modal.on{display:flex}
+#modal .box{background:var(--bg2);border:1px solid var(--line);border-radius:22px;padding:18px;width:min(460px,100%);max-height:90vh;overflow:auto}
+#fx{position:fixed;inset:0;pointer-events:none;z-index:55}
+.xpfly{position:fixed;z-index:56;font-weight:800;color:var(--gold);pointer-events:none;animation:fly 1s ease-out forwards;font-size:20px}
+@keyframes fly{to{transform:translateY(-60px);opacity:0}}
+.pop{animation:pop .35s ease-out}
+@keyframes pop{0%{transform:scale(.8);opacity:0}100%{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header id="top">
+  <button class="ib" id="backBtn" aria-label="กลับ" hidden>←</button>
+  <div class="t" id="title">Physics Quest AR</div>
+  <span id="xp">⭐ 0 XP</span>
+  <button class="ib" id="arBtn" aria-label="โหมดกล้อง AR" title="เปิดกล้อง AR">📷</button>
+  <button class="ib" id="sndBtn" aria-label="เสียง">🔊</button>
+</header>
+<div id="view"><video id="cam" playsinline muted autoplay></video><canvas id="gl"></canvas><div id="vtools"><button id="recBtn" class="ib vt ar-only" aria-label="จัดฉากกลับมาตรงหน้า">🎯</button><button id="zIn" class="ib vt" aria-label="ขยายฉาก">＋</button><button id="zOut" class="ib vt" aria-label="ย่อฉาก">－</button><button id="shotBtn" class="ib vt" aria-label="ถ่ายภาพฉาก">📸</button><button id="fsBtn" class="ib vt" aria-label="ขยายเต็มจอ">⛶</button></div><div id="hint3d">ลากเพื่อหมุนดู · ถ่างสองนิ้วเพื่อซูม</div></div>
+<section id="sheet" class="hub" aria-live="polite"></section>
+<div id="toast" role="status"></div>
+<div id="modal" role="dialog" aria-modal="true"><div class="box" id="modalBox"></div></div>
+<canvas id="fx"></canvas>
+<noscript>ต้องเปิด JavaScript เพื่อเล่น</noscript>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
