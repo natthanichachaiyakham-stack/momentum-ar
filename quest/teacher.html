@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>สำหรับครู · Physics Quest AR</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+ol.key{margin:4px 0 0;padding-left:20px;font-size:.92em;color:#cbd5e1} ol.key b{color:#86efac}
+:root{--ink:#14203d;--mut:#55627e;--acc:#ff7a1a;--line:#d9dfec;--bg:#f5f7fb}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Sarabun,system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:20px max(4vw,14px) 60px}
+h1{font-size:28px;line-height:1.2;margin:0 0 4px}
+h2{font-size:21px;margin:26px 0 8px}
+h3{font-size:17px;margin:14px 0 4px}
+.mut{color:var(--mut);font-size:14px}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+nav button,.btn{min-height:44px;padding:6px 16px;border-radius:12px;border:1px solid var(--line);background:#fff;font:inherit;font-weight:700;cursor:pointer}
+nav button.on,.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.qr{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;text-align:center;break-inside:avoid}
+.qr svg{width:100%;max-width:180px;height:auto}
+.qr b{display:block;line-height:1.3;margin-top:6px}
+textarea{width:100%;min-height:140px;border-radius:12px;border:1px solid var(--line);padding:10px;font:14px/1.5 ui-monospace,monospace}
+table{width:100%;border-collapse:collapse;background:#fff;font-size:15px}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left}
+th{background:#eef2fa}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin:10px 0}
+.card ol,.card ul{margin:6px 0;padding-left:22px}
+.chip{display:inline-block;padding:1px 10px;border-radius:999px;background:#eef2fa;font-size:13px;font-weight:700;margin-right:6px}
+.bad{color:#b91c1c;font-weight:700}
+section{display:none}section.on{display:block}
+@media print{nav,.noprint{display:none!important}section{display:block!important}section:not(#t-qr){display:none!important}body{background:#fff}.qr{border-color:#999}}
+</style>
+</head>
+<body>
+<main>
+<h1>👩‍🏫 สำหรับครู · Physics Quest AR</h1>
+<p class="mut">ฟิสิกส์ ม.4 · เกมเว็บ AR ตามแผนการจัดการเรียนรู้ของครู · <a href="./">← กลับไปหน้าเกม</a></p>
+<nav class="noprint">
+  <button class="on" data-t="qr">🔳 คิวอาร์</button>
+  <button data-t="score">📊 รวมคะแนน</button>
+  <button data-t="guide">📘 คู่มือและเฉลย</button>
+</nav>
+
+<section id="t-qr" class="on">
+  <div class="noprint row"><p class="mut">นักเรียนสแกนด้วยกล้องโทรศัพท์ จะเข้าบทเรียนนั้นทันที · <button class="btn pri" onclick="print()">🖨️ พิมพ์หน้านี้</button></p></div>
+  <div class="grid" id="qrs"></div>
+</section>
+
+<section id="t-score">
+  <h2>รวมรหัสผลคะแนนของนักเรียน</h2>
+  <p class="mut">นักเรียนจบบทเรียนแล้วจะได้รหัสขึ้นต้นด้วย PQ. ส่งมาทางไลน์ ครูคัดลอกมาวางได้หลายรหัสพร้อมกัน (บรรทัดละรหัส หรือวางทั้งแชตก็ได้)</p>
+  <textarea id="codes" placeholder="วางรหัส PQ.… ที่นี่"></textarea>
+  <p><button class="btn pri" id="dec">ถอดรหัส</button> <button class="btn" id="csv">⬇️ ดาวน์โหลด CSV (เปิดใน Excel)</button></p>
+  <div id="out"></div>
+</section>
+
+<section id="t-guide">
+  <h2>วิธีใช้ในห้องเรียน</h2>
+  <div class="card"><ol>
+    <li>พิมพ์คิวอาร์ของบทเรียนแปะหน้าห้อง หรือขึ้นจอโปรเจกเตอร์</li>
+    <li>นักเรียนสแกนแล้วใส่ชื่อ เลขที่ ห้อง (ครั้งแรกครั้งเดียว ข้อมูลเก็บในเครื่องนักเรียน)</li>
+    <li>เล่นทีละด่านตามขั้น 5E ของแผน แต่ละด่านได้ 1–3 ดาว ด่านสุดท้ายเป็น "บอส" ทบทวนทั้งบท</li>
+    <li>จบบทแล้วนักเรียนกด "คัดลอก" รหัสผลคะแนนส่งครู → ครูวางในแท็บ "รวมคะแนน"</li>
+    <li>ปุ่ม 📷 มุมขวาบน = โหมดกล้อง AR (ภาพ 3 มิติลอยบนภาพจริง เอียงโทรศัพท์เพื่อมองรอบ) ถ้าเครื่องไม่รองรับใช้แบบ 3 มิติได้ตามปกติ</li>
+  </ol><p class="mut">ข้อสอบก่อนเรียน–หลังเรียนของครูไม่ได้ใส่ในเกม เพื่อเก็บไว้ใช้วัดผลจริง คำถามในเกมเขียนขึ้นใหม่จากสาระสำคัญและใบงานของแผน</p></div>
+  <div id="guide"></div>
+</section>
+</main>
+<script src="guide2.js"></script>
+<script type="module">
+import { QR } from './qrdata.js';
+import { UNITS } from './data.js';
+const $ = (s) => document.querySelector(s);
+document.querySelectorAll('nav button').forEach((b) => b.onclick = () => { document.querySelectorAll('nav button,section').forEach((x) => x.classList.remove('on')); b.classList.add('on'); $('#t-' + b.dataset.t).classList.add('on'); });
+const svg = (m) => { const rows = m.split('/'), n = rows.length, q = 4; let p = ''; rows.forEach((r, y) => { for (let x = 0; x < n; x++) if (r[x] === '1') p += `M${x + q} ${y + q}h1v1h-1z`; }); return `<svg viewBox="0 0 ${n + 2 * q} ${n + 2 * q}" role="img" aria-label="คิวอาร์"><rect width="100%" height="100%" fill="#fff"/><path d="${p}" fill="#000"/></svg>`; };
+const card = (id, title, sub) => `<div class="qr">${svg(QR[id].m)}<b>${title}</b><div class="mut">${sub}</div></div>`;
+let html = card('hub', 'Physics Quest AR', 'หน้ารวมทุกหน่วย');
+for (const u of UNITS.filter((x) => x.ready)) u.lessons.forEach((l, i) => { html += card(`${u.n}-${i + 1}`, `${u.icon} บทที่ ${u.n}.${i + 1} ${l}`, `หน่วยที่ ${u.n} ${u.name}`); });
+$('#qrs').innerHTML = html;
+
+// ---------- ถอดรหัสผลคะแนน
+const hash = (s) => { let x = 5381; for (const c of s) x = ((x * 33) ^ c.charCodeAt(0)) >>> 0; return x.toString(36).slice(-4); };
+const names = {}; UNITS.forEach((u) => u.lessons.forEach((l, i) => names[`${u.n}-${i + 1}`] = `${u.n}.${i + 1} ${l}`));
+let rows = [];
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+$('#dec').onclick = () => {
+  const codes = ($('#codes').value.match(/PQ\.[A-Za-z0-9_-]+\.[a-z0-9]{1,4}/g) || []);
+  rows = []; const seen = new Set();
+  for (const c of codes) {
+    if (seen.has(c)) continue; seen.add(c);
+    const [, b, hs] = c.split('.');
+    try {
+      const body = decodeURIComponent(escape(atob(b.replace(/-/g, '+').replace(/_/g, '/'))));
+      const [id, name, no, room, s, m, ts] = body.split('|');
+      rows.push({ ok: hash(body) === hs, id, name, no, room, s: +s, m: +m, ts: `${ts.slice(6, 8)}/${ts.slice(4, 6)}/${ts.slice(0, 4)} ${ts.slice(8, 10)}:${ts.slice(10, 12)}` });
+    } catch (e) { rows.push({ ok: false, id: '?', name: c.slice(0, 20) + '…', no: '', room: '', s: 0, m: 0, ts: '' }); }
+  }
+  rows.sort((a, b) => (a.room + a.no.padStart(3, '0')).localeCompare(b.room + b.no.padStart(3, '0')));
+  $('#out').innerHTML = rows.length ? `<p>พบ ${rows.length} รหัส</p><table><tr><th>ห้อง</th><th>เลขที่</th><th>ชื่อ</th><th>บทเรียน</th><th>ดาว</th><th>ร้อยละ</th><th>เวลา</th><th>ตรวจ</th></tr>${rows.map((r) => `<tr><td>${esc(r.room)}</td><td>${esc(r.no)}</td><td>${esc(r.name)}</td><td>${esc(names[r.id] || r.id)}</td><td>${r.s}/${r.m}</td><td>${r.m ? Math.round(r.s / r.m * 100) : 0}</td><td>${esc(r.ts)}</td><td>${r.ok ? '✅' : '<span class="bad">รหัสถูกแก้ไข</span>'}</td></tr>`).join('')}</table>` : '<p class="bad">ไม่พบรหัสที่ขึ้นต้นด้วย PQ.</p>';
+};
+$('#csv').onclick = () => {
+  if (!rows.length) $('#dec').click();
+  const q = (s) => `"${String(s).replace(/"/g, '""')}"`;
+  const csv = '\ufeff' + ['ห้อง,เลขที่,ชื่อ,บทเรียน,ดาวที่ได้,ดาวเต็ม,ร้อยละ,เวลา,ตรวจสอบ', ...rows.map((r) => [r.room, r.no, r.name, names[r.id] || r.id, r.s, r.m, r.m ? Math.round(r.s / r.m * 100) : 0, r.ts, r.ok ? 'ผ่าน' : 'ไม่ผ่าน'].map(q).join(','))].join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'คะแนน_PhysicsQuestAR.csv'; a.click();
+};
+
+// ---------- คู่มือและเฉลยหน่วยที่ 1
+const G = [
+  ['1.1 ธรรมชาติของฟิสิกส์', 'แผนที่ 1 · 3 ชั่วโมง', [
+    ['กล่องปริศนา', 'ขั้นสำรวจและค้นหา', 'ทดสอบกล่อง 4 ใบ (สุ่มจาก ลวดเสียบกระดาษ ลูกแก้ว ลูกเต๋า ไม้จิ้มฟัน ถุงชา ถุงทราย ตามรายการวัสดุในแผน) ยก/เขย่า/เอียง/พลิก อย่างน้อย 2 วิธีจึงทายได้ ทายถูกครั้งแรก 3 คะแนน ครั้งที่สอง 1 คะแนน'],
+    ['กล่องจำลอง', 'ขั้นขยายความรู้', 'ใส่ของในกล่องจำลองแล้วทดสอบเทียบ (ตามข้อ 1 ขั้นขยายความรู้) แล้วจับคู่: การสังเกต · การจำแนกประเภท · การตั้งสมมติฐาน · การสร้างแบบจำลอง · การตีความหมายข้อมูลและลงข้อสรุป'],
+    ['ฟิสิกส์ 2 ยุค', 'ใบงาน 1.1 ข้อ 5', 'ยุคใหม่: นิวเคลียส อนุภาคย่อย สเปกตรัมอะตอม สถานะของแข็ง โครงสร้างอะตอม จักรวาลวิทยา โฟโตอิเล็กทริก สัมพันธภาพ · ดั้งเดิม: แรงและการเคลื่อนที่ พลังงานจลน์ ความร้อน คลื่นแม่เหล็กไฟฟ้า การสั่นและคลื่นเสียง แสง ไฟฟ้าและแม่เหล็ก ทฤษฎีของนิวตัน'],
+    ['วิทยาศาสตร์คืออะไร', 'ใบงาน 1.1 ข้อ 2–3', 'กำหนดปัญหา → ตั้งสมมติฐาน → ตรวจสอบสมมติฐาน → วิเคราะห์ข้อมูล → สรุปผล · กายภาพ: ฟิสิกส์ เคมี ดาราศาสตร์ ธรณีวิทยา · ชีวภาพ: สัตววิทยา จุลชีววิทยา · ไม่ใช่วิทย์ธรรมชาติ: จิตวิทยา เศรษฐศาสตร์ คณิตศาสตร์'],
+    ['บอสท้ายบท', 'ขั้นประเมินผล', '7 ข้อ 3 หัวใจ ข้อละ 25 วินาที'],
+  ]],
+  ['1.2 การวัดและการบันทึกผลการวัด', 'แผนที่ 2 · 3 ชั่วโมง', [
+    ['คืบใครคืบมัน', 'ขั้นสร้างความสนใจ', 'โต๊ะยาว 120.0 cm วัดด้วยคืบ 18.0, 20.5, 22.0 cm ได้ 6.7, 5.9, 5.5 คืบ · 1 วา = 8 คืบ'],
+    ['หน่วยฐาน SI', 'ขั้นอธิบาย', 'm kg s A K mol cd · หน่วยอนุพันธ์: N, m/s, J, kg/m³'],
+    ['คำนำหน้าหน่วย', 'ใบงาน 1.2 ข้อ 1', '15 cm = 0.15 m · 789 g = 0.789 kg · 201 mm = 0.201 m · 1.2 kA = 1 200 A · 700 mC = 0.700 C · 5 min = 300 s · 2.4 m³ = 2.4 × 10⁶ cm³ · 0.000000870 = 8.70 × 10⁻⁷ · 0.000007 m = 7 μm'],
+    ['เวอร์เนียร์ 3 มิติ', 'ขั้นสำรวจและค้นหา', 'สเกลเวอร์เนียร์ 50 ช่อง ช่องละ 0.002 cm · ชิ้นแรกเป็นตัวอย่างในแผน 3.80 + 7 × 0.002 = 3.814 cm · อีก 2 ชิ้นสุ่มค่า'],
+    ['เลขนัยสำคัญ', 'ใบงาน 1.2 ข้อ 3, 5, 6', '0.3002 → 4 · 3.1415 → 5 · 0.000000870 → 3 · 6.02 × 10²³ → 3 · 3.004 → 4 · 7.50 + 3.268 = 10.77 · 200.0 − 125.6 = 74.4 · 3.2 × 4.56 = 15 · A + B = 9.6 ± 0.5 · A − B = 4.8 ± 0.5'],
+    ['บอสท้ายบท', 'ขั้นประเมินผล', '7 ข้อ: หน่วยฐานของมวล, มวลกับน้ำหนัก (ใบงานข้อ 2.1), ความละเอียดเวอร์เนียร์, ความแม่น, ความเที่ยง, 101,050 (กำกวม), สัญกรณ์วิทยาศาสตร์'],
+  ]],
+  ['1.3 การทดลองทางฟิสิกส์', 'แผนที่ 3 · 3 ชั่วโมง', [
+    ['จับเวลาลูกตก', 'ใบงาน 1.3 ข้อ 1', 'ปล่อยจาก 20 m จับเวลาเอง 6 ครั้ง แล้วเลือก x̄ ± Δx̄ โดย Δx̄ = (มากสุด − น้อยสุด)/2 · ค่าตามทฤษฎี √(2h/g) ≈ 2.02 s (g = 9.8 m/s²)'],
+    ['ลากเส้นกราฟ', 'ขั้นสำรวจ–อธิบาย', 'ข้อมูลตาราง 1.1 ต้องลากเส้นผ่านแถบ ±0.4 ครบ 6 จุด · ความชันประมาณ 1.0 m/s² ตัดแกนตั้ง 1.8 m/s · เส้นความชันมากสุดตัดแกน 1.30 น้อยสุดตัดแกน 2.40 ตามแผน'],
+    ['ทำให้เป็นเส้นตรง', 'ใบงาน 1.3 ข้อ 2', 'วัดคาบลูกตุ้ม 4 ความยาว เลือกแกน √l จึงได้เส้นตรงผ่านจุดกำเนิด ความชัน = 2π/√g → g ≈ 9.8 m/s²'],
+    ['บอสท้ายบท', 'ขั้นประเมินผล', '6 ข้อ: 2.0 ± 0.2 s (ข้อมูลใบงาน), ความชัน, ความเร่งจากกราฟ v–t, T กับ √l, y = mx + c, ประโยชน์ของการวัดซ้ำ'],
+  ]],
+];
+const gCard = ([t, s, st]) => `<div class="card"><h3>${t}</h3><div class="mut">${s}</div><ol>${st.map(([n, e, k]) => `<li><b>${n}</b> <span class="chip">${e}</span><br>${k}</li>`).join('')}</ol></div>`;
+$('#guide').innerHTML = '<h2>หน่วยที่ 1 ธรรมชาติและพัฒนาการทางฟิสิกส์</h2>' + G.map(([t, s, st]) => `<div class="card"><h3>${t}</h3><div class="mut">${s}</div><ol>${st.map(([n, e, k]) => `<li><b>${n}</b> <span class="chip">${e}</span><br>${k}</li>`).join('')}</ol></div>`).join('');
+const GU = window.GUIDE2 || []; $('#guide').innerHTML += GU.map(([u, L]) => { const U = UNITS.find((x) => x.n === u); return `<h2>หน่วยที่ ${u} ${U ? U.name : ''}</h2>` + L.map(gCard).join(''); }).join('');
+</script>
+</body>
+</html>
