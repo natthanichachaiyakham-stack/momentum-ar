@@ -22,6 +22,7 @@ nav button.on,.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
 .qr{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;text-align:center;break-inside:avoid}
 .qr svg{width:100%;max-width:180px;height:auto}
 .qr b{display:block;line-height:1.3;margin-top:6px}
+.unitblk{break-before:page}.unitblk:first-child{break-before:auto}.unitblk h2{margin:18px 0 8px}
 textarea{width:100%;min-height:140px;border-radius:12px;border:1px solid var(--line);padding:10px;font:14px/1.5 ui-monospace,monospace}
 table{width:100%;border-collapse:collapse;background:#fff;font-size:15px}
 th,td{border:1px solid var(--line);padding:6px 8px;text-align:left}
@@ -46,7 +47,8 @@ section{display:none}section.on{display:block}
 
 <section id="t-qr" class="on">
   <div class="noprint row"><p class="mut">นักเรียนสแกนด้วยกล้องโทรศัพท์ จะเข้าบทเรียนนั้นทันที · <button class="btn pri" onclick="print()">🖨️ พิมพ์หน้านี้</button></p></div>
-  <div class="grid" id="qrs"></div>
+  <div class="noprint row" style="margin:8px 0"><label>เลือกหน่วยที่จะพิมพ์ <select id="upick" class="in" style="width:auto"></select></label> <button class="btn" onclick="print()">🖨️ พิมพ์</button></div>
+  <div id="qrs"></div>
 </section>
 
 <section id="t-score">
@@ -77,9 +79,20 @@ const $ = (s) => document.querySelector(s);
 document.querySelectorAll('nav button').forEach((b) => b.onclick = () => { document.querySelectorAll('nav button,section').forEach((x) => x.classList.remove('on')); b.classList.add('on'); $('#t-' + b.dataset.t).classList.add('on'); });
 const svg = (m) => { const rows = m.split('/'), n = rows.length, q = 4; let p = ''; rows.forEach((r, y) => { for (let x = 0; x < n; x++) if (r[x] === '1') p += `M${x + q} ${y + q}h1v1h-1z`; }); return `<svg viewBox="0 0 ${n + 2 * q} ${n + 2 * q}" role="img" aria-label="คิวอาร์"><rect width="100%" height="100%" fill="#fff"/><path d="${p}" fill="#000"/></svg>`; };
 const card = (id, title, sub) => `<div class="qr">${svg(QR[id].m)}<b>${title}</b><div class="mut">${sub}</div></div>`;
-let html = card('hub', 'Physics Quest AR', 'หน้ารวมทุกหน่วย');
-for (const u of UNITS.filter((x) => x.ready)) u.lessons.forEach((l, i) => { html += card(`${u.n}-${i + 1}`, `${u.icon} บทที่ ${u.n}.${i + 1} ${l}`, `หน่วยที่ ${u.n} ${u.name}`); });
-$('#qrs').innerHTML = html;
+// แยกเป็นหน่วย: คิวอาร์ของหน่วย + คิวอาร์ของแต่ละแผน (แต่ละแผนเปิดได้เฉพาะแผนนั้น)
+let pick = 'all';
+const draw = () => {
+  let html = '';
+  for (const u of UNITS.filter((x) => x.ready && (pick === 'all' || String(x.n) === pick))) {
+    html += `<div class="unitblk"><h2>${u.icon} หน่วยที่ ${u.n} ${u.name}</h2><div class="grid">` + card(`u${u.n}`, `🗂️ คิวอาร์ของหน่วยที่ ${u.n}`, `เปิดได้เฉพาะ ${u.lessons.length} แผนในหน่วยนี้`);
+    u.lessons.forEach((l, i) => { html += card(`${u.n}-${i + 1}`, `${u.icon} แผนที่ ${i + 1} ${l}`, `หน่วยที่ ${u.n} · เปิดได้เฉพาะแผนนี้`); });
+    html += '</div></div>';
+  }
+  $('#qrs').innerHTML = html;
+};
+$('#upick').innerHTML = '<option value="all">ทุกหน่วย</option>' + UNITS.filter((x) => x.ready).map((u) => `<option value="${u.n}">หน่วยที่ ${u.n} ${u.name}</option>`).join('');
+$('#upick').onchange = (e) => { pick = e.target.value; draw(); };
+draw();
 
 // ---------- ถอดรหัสผลคะแนน
 const hash = (s) => { let x = 5381; for (const c of s) x = ((x * 33) ^ c.charCodeAt(0)) >>> 0; return x.toString(36).slice(-4); };

@@ -1,4 +1,6 @@
 // หน่วยที่ 1 ธรรมชาติและพัฒนาการทางฟิสิกส์ — 3 บทเรียนตามแผนที่ 1–3 ของครู
+import { teamBattle, speedRun } from './arena.js';
+import { P1_DISCUSS, P1_MATCH, BANK1, P2_DISCUSS, P2_MICRO, P2_DENSITY, P2_THAI, BANK2, P3_DISCUSS, P3_RULER, BANK3 } from './u1extra.js';
 import { Sound } from './app.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -178,7 +180,7 @@ const L1 = {
             Sound.ok(); A.userData.body.material.opacity = 0.2; A.userData.lid.material.opacity = 0.2; const ins = makeInside(THREE, mat, secret.id); ins.position.set(-0.5, 0.08, 0); world.add(ins);
             ui.replaceChildren(h('div', { class: 'feedback ok' }, `ถูกต้อง! ผลเหมือนกันเพราะข้างในคือ ${secret.name}`),
               h('div', { class: 'card' }, h('b', {}, 'ข้อคิด: '), 'การสร้างกล่องจำลองแล้วทดสอบเทียบ เปรียบได้กับการทดลองทางวิทยาศาสตร์ เพื่อเทียบเคียงการทำงานของธรรมชาติ ซึ่งนักวิทยาศาสตร์ไม่สามารถรู้ได้โดยตรง แต่หาคำตอบที่ใกล้เคียงที่สุดได้'),
-              h('button', { class: 'btn pri big', onclick: matchStep }, 'ต่อไป: จับคู่กระบวนการทางวิทยาศาสตร์ →'));
+              h('button', { class: 'btn pri big', onclick: () => finish(wrong === 0 ? 3 : wrong === 1 ? 2 : 1, 'ทดสอบเทียบด้วยกล่องจำลองจนพบคำตอบ') }, 'บันทึกผล ✅'));
           } else { Sound.bad(); wrong++; c.toast('ผลบางอย่างยังไม่เหมือน ลองเปลี่ยนของในกล่องจำลอง', 2400); model = null; pickModel(); }
         };
         const matchStep = () => {
@@ -704,4 +706,40 @@ const L3 = {
   ],
 };
 
+// ---------- จัดลำดับด่านตามขั้น 5E และเวลาในแผนการจัดการเรียนรู้ที่ 1–3
+const pick = (L, name, e5) => { const st = L.stages.find((x) => x.name === name); if (!st) throw new Error('ไม่พบด่าน ' + name); return e5 ? { ...st, e5 } : st; };
+const SPEED = (bank, key) => ({ name: 'แข่งความไว 60 วินาที', e5: 'เกมแข่งขันเดี่ยว · 5 นาที', goal: 'ทุกคนเล่นพร้อมกันบนมือถือของตัวเอง ตอบให้ได้มากที่สุดใน 60 วินาที แล้วเทียบคะแนนกันในห้อง', build: (c) => speedRun(c, bank, { key }) });
+const TEAM = (bank) => ({ name: 'ศึกชิงแชมป์กลุ่ม', e5: 'เกมแข่งขันกลุ่ม · 10–15 นาที', goal: 'ครูฉายจอนี้หน้าห้อง แบ่งกลุ่ม 2–6 กลุ่ม กลุ่มที่กดกริ่งก่อนได้สิทธิ์ตอบ หอคอยคะแนนของแต่ละกลุ่มจะสูงขึ้นแบบ 3 มิติ', build: (c) => teamBattle(c, bank, { rounds: 10 }) });
+const BOSS = (L, e5) => ({ ...L.stages.find((x) => x.boss), e5 });
+L1.stages = [
+  P1_DISCUSS,
+  pick(L1, 'กล่องปริศนา', 'ขั้นที่ 2 สำรวจและค้นหา · 50 นาที'),
+  P1_MATCH,
+  pick(L1, 'กล่องจำลอง', 'ขั้นที่ 4 ขยายความรู้ · 35 นาที'),
+  pick(L1, 'ฟิสิกส์ 2 ยุค', 'ขั้นที่ 4 ขยายความรู้ · ใบงาน 1.1 ข้อ 5'),
+  pick(L1, 'วิทยาศาสตร์คืออะไร', 'ขั้นที่ 4 ขยายความรู้ · ใบงาน 1.1 ข้อ 2–3'),
+  SPEED(BANK1, '1-1'), TEAM(BANK1),
+  BOSS(L1, 'ขั้นที่ 5 ประเมินผล · 15 นาที'),
+];
+L2.stages = [
+  pick(L2, 'คืบใครคืบมัน', 'ขั้นที่ 1 สร้างความสนใจ · 15 นาที'),
+  P2_DISCUSS,
+  pick(L2, 'เวอร์เนียร์ 3 มิติ', 'ขั้นที่ 2 สำรวจและค้นหา · 45 นาที'),
+  P2_MICRO,
+  pick(L2, 'หน่วยฐาน SI', 'ขั้นที่ 3 อธิบายและลงข้อสรุป · 40 นาที'),
+  pick(L2, 'คำนำหน้าหน่วย', 'ขั้นที่ 3 อธิบาย · ใบงาน 1.2 ข้อ 1'),
+  P2_DENSITY,
+  P2_THAI,
+  pick(L2, 'เลขนัยสำคัญ', 'ขั้นที่ 4 ขยายความรู้ · ใบงาน 1.2 ข้อ 3, 5, 6'),
+  SPEED(BANK2, '1-2'), TEAM(BANK2),
+  BOSS(L2, 'ขั้นที่ 5 ประเมินผล · 15 นาที'),
+];
+L3.stages = [
+  P3_DISCUSS, P3_RULER,
+  pick(L3, 'ลากเส้นกราฟ', 'ขั้นที่ 2–3 สำรวจ อธิบาย และลงข้อสรุป · 85 นาที'),
+  pick(L3, 'จับเวลาลูกตก', 'ขั้นที่ 4 ขยายความรู้ · 25 นาที (ใบงาน 1.3 ข้อ 1)'),
+  pick(L3, 'ทำให้เป็นเส้นตรง', 'ขั้นที่ 4 ขยายความรู้ · ใบงาน 1.3 ข้อ 2'),
+  SPEED(BANK3, '1-3'), TEAM(BANK3),
+  BOSS(L3, 'ขั้นที่ 5 ประเมินผล · 25 นาที (ก่อนทำแบบทดสอบหลังเรียน)'),
+];
 export const LESSONS = [L1, L2, L3];

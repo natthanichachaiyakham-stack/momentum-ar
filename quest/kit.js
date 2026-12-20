@@ -92,34 +92,50 @@ export const mission = (c, title, text) => c.h('div', { class: 'card', style: 'b
 
 // ---------- ฉากพื้นฐาน
 export function road(c, { from = -5, to = 25, step = 5, scale = 0.1, width = 0.5, color = 0x3a4470, z = 0, unit = 'm' } = {}) {
-  const { THREE, mat, label } = c;
+  const { THREE, mat, label } = c; const tx = c.tex || null;
   const g = new THREE.Group();
-  const L = (to - from) * scale;
-  const r = new THREE.Mesh(new THREE.BoxGeometry(L + 0.3, 0.02, width), mat(color)); r.position.set((from + to) / 2 * scale, -0.01, z); g.add(r);
-  const line = new THREE.Mesh(new THREE.BoxGeometry(L, 0.022, 0.012), mat(0xffffff)); line.position.set((from + to) / 2 * scale, 0, z); g.add(line);
+  const L = (to - from) * scale, cx = (from + to) / 2 * scale;
+  const r = new THREE.Mesh(new THREE.BoxGeometry(L + 0.3, 0.02, width), mat(tx ? 0xffffff : color, { roughness: 0.9, map: tx ? tx('asphalt', (L + 0.3) / 0.4, width / 0.4) : null })); r.position.set(cx, -0.01, z); g.add(r);
+  for (const side of [-1, 1]) { const e = new THREE.Mesh(new THREE.BoxGeometry(L + 0.3, 0.021, 0.012), mat(0xf5f5f0, { roughness: 0.6 })); e.position.set(cx, 0, z + side * (width / 2 - 0.02)); g.add(e); }
+  const dash = Math.max(0.06, step * scale * 0.4), n = Math.floor((L + 0.3) / (dash * 2));
+  for (let k = 0; k < n; k++) { const d = new THREE.Mesh(new THREE.BoxGeometry(dash, 0.022, 0.014), mat(0xffd23f, { roughness: 0.6 })); d.position.set(from * scale - 0.15 + dash * (2 * k + 0.5), 0, z); g.add(d); }
   for (let x = from; x <= to + 1e-9; x += step) {
     const t = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.025, 0.1), mat(0xffffff)); t.position.set(x * scale, 0.001, z + width / 2 - 0.05); g.add(t);
     const lb = label(`${+x.toFixed(2)}`, { size: 0.08, bg: null }); lb.position.set(x * scale, 0.05, z + width / 2 + 0.06); g.add(lb);
   }
   return g;
 }
+// รถยนต์แบบสมจริง: ตัวถังสีเมทัลลิก กระจก ล้อยางพร้อมแม็ก ไฟหน้า-ไฟท้าย
 export function car(c, color = 0xff7a1a, s = 1) {
   const { THREE, mat } = c;
   const g = new THREE.Group();
-  const b = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.1, 0.18), mat(color)); b.position.y = 0.09; g.add(b);
-  const top = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.16), mat(0xdfe8ff, { roughness: 0.2 })); top.position.set(-0.02, 0.18, 0); g.add(top);
-  const wm = mat(0x1a1a22);
-  for (const x of [-0.11, 0.11]) for (const zz of [-0.09, 0.09]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 14), wm); w.rotation.x = Math.PI / 2; w.position.set(x, 0.045, zz); g.add(w); }
+  const paint = mat(color, { metalness: 0.55, roughness: 0.28 });
+  const sh = new THREE.Shape(); sh.moveTo(-0.17, 0.05); sh.lineTo(0.17, 0.05); sh.quadraticCurveTo(0.185, 0.06, 0.18, 0.11); sh.lineTo(0.17, 0.13); sh.lineTo(0.07, 0.14); sh.lineTo(0.03, 0.205); sh.lineTo(-0.09, 0.205); sh.lineTo(-0.14, 0.14); sh.lineTo(-0.175, 0.135); sh.quadraticCurveTo(-0.185, 0.09, -0.17, 0.05);
+  const body = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.17, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2, curveSegments: 6 }), paint); body.position.z = -0.085; g.add(body);
+  const glass = mat(0x1b2433, { metalness: 0.9, roughness: 0.05 });
+  const ws = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.07), glass); ws.position.set(0.056, 0.175, 0); ws.rotation.set(0, Math.PI / 2, 0); ws.rotateX(-0.55); g.add(ws);
+  for (const zz of [-0.094, 0.094]) { const sw = new THREE.Mesh(new THREE.PlaneGeometry(0.105, 0.045), glass); sw.position.set(-0.03, 0.172, zz); if (zz < 0) sw.rotation.y = Math.PI; g.add(sw); }
+  const tire = mat(0x15161a, { roughness: 0.85 }), rim = mat(0xd5d9e0, { metalness: 0.95, roughness: 0.2 });
+  for (const x of [-0.11, 0.11]) for (const zz of [-0.088, 0.088]) {
+    const w = new THREE.Group(); const t = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.014, 8, 20), tire); w.add(t); const r = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.03, 12), rim); r.rotation.x = Math.PI / 2; w.add(r);
+    w.position.set(x, 0.048, zz); g.add(w); }
+  for (const zz of [-0.06, 0.06]) { const hl = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), mat(0xfff7d6, { emissive: 0xfff2b0, emissiveIntensity: 1.2 })); hl.position.set(0.185, 0.1, zz); hl.scale.x = 0.5; g.add(hl);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.016, 0.03), mat(0xff2030, { emissive: 0xff0018, emissiveIntensity: 0.8 })); tl.position.set(-0.188, 0.115, zz); g.add(tl); }
   g.scale.setScalar(s); return g;
 }
-export const block = (c, color = 0xe2a04a, w = 0.3, hh = 0.2, d = 0.25) => { const m = new c.THREE.Mesh(new c.THREE.BoxGeometry(w, hh, d), c.mat(color)); m.position.y = hh / 2; const g = new c.THREE.Group(); g.add(m); g.userData.mesh = m; return g; };
-export const ball = (c, color = 0xff7a1a, r = 0.06) => new c.THREE.Mesh(new c.THREE.SphereGeometry(r, 24, 14), c.mat(color, { roughness: 0.35 }));
-export function ground(c, color = 0x2a355e, size = 6) { const m = new c.THREE.Mesh(new c.THREE.CircleGeometry(size, 48), c.mat(color)); m.rotation.x = -Math.PI / 2; m.position.y = -0.002; return m; }
+export const block = (c, color = 0xe2a04a, w = 0.3, hh = 0.2, d = 0.25) => { const m = new c.THREE.Mesh(new c.THREE.BoxGeometry(w, hh, d), c.mat(new c.THREE.Color(color).lerp(new c.THREE.Color(0xffffff), 0.25), { map: c.tex ? c.tex('wood', 1, 1) : null, roughness: 0.6 })); m.position.y = hh / 2; const g = new c.THREE.Group(); g.add(m); g.userData.mesh = m; return g; };
+export const ball = (c, color = 0xff7a1a, r = 0.06) => new c.THREE.Mesh(new c.THREE.SphereGeometry(r, 32, 20), c.mat(color, { roughness: 0.3, metalness: 0.1 }));
+export function ground(c, color = 0x2a355e, size = 6) {
+  const { THREE } = c; const col = new THREE.Color(color); const hsl = {}; col.getHSL(hsl);
+  const green = hsl.h > 0.2 && hsl.h < 0.45 && hsl.s > 0.25;
+  const kind = green ? 'grass' : 'tile'; const tint = green ? new THREE.Color(0xffffff) : col.clone().lerp(new THREE.Color(0xffffff), 0.55);
+  const m = new THREE.Mesh(new THREE.CircleGeometry(size, 64), c.mat(tint, { map: c.tex ? c.tex(kind, size * (green ? 2 : 2.5), size * (green ? 2 : 2.5)) : null, roughness: green ? 0.95 : 0.55 }));
+  m.rotation.x = -Math.PI / 2; m.position.y = -0.002; return m; }
 // สปริงแบบขดลวด ยืดได้ตามความยาว
 export function spring(c, color = 0xcbd5e1, turns = 12, r = 0.05) {
   const { THREE, mat } = c;
   const pts = []; for (let i = 0; i <= turns * 24; i++) { const a = i / 24 * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * r, i / (turns * 24), Math.sin(a) * r)); }
-  const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), turns * 24, 0.008, 6, false), mat(color, { metalness: 0.5 }));
+  const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), turns * 24, 0.008, 6, false), mat(color, { metalness: 0.9, roughness: 0.25 }));
   const g = new THREE.Group(); g.add(m); g.userData.len = (L) => { m.scale.y = Math.max(0.02, L); }; return g;
 }
 export function particles(c, n = 300, spread = 10, color = 0xffffff, size = 0.03) {

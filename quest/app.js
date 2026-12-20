@@ -1,6 +1,7 @@
 // Physics Quest AR — เครื่องยนต์หลัก: ฉาก 3 มิติ, โหมดกล้อง AR, เสียง, คะแนน, หน้าแผนที่, ตัวเล่นบทเรียน
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { UNITS } from './data.js';
 
 const $ = (id) => document.getElementById(id);
@@ -116,13 +117,27 @@ const renderXP = () => { $('xp').textContent = `⭐ ${S.xp} XP`; };
 // ---------- ฉาก 3 มิติ
 const view = $('view'), canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: (window.devicePixelRatio || 1) < 2, alpha: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+// ภาพสมจริง: โทนสีแบบกล้องถ่ายภาพ + แสงสะท้อนจากห้อง + เงาจริง
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+const lowEnd = (navigator.hardwareConcurrency || 4) <= 2 || (navigator.deviceMemory || 4) <= 1;
+renderer.shadowMap.enabled = !lowEnd; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
+try { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(renderer), 0.04).texture; pm.dispose(); } catch (e) { console.warn(e); }
 const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 200);
 camera.position.set(0, 1.6, 3.4);
-scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x30305a, 1.6));
-const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(2, 4, 3); scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xeef3ff, 0x3a3550, 0.7));
+const sun = new THREE.DirectionalLight(0xfff4e0, 2.2); sun.position.set(2.5, 5, 3); scene.add(sun, sun.target);
+sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 4;
+Object.assign(sun.shadow.camera, { left: -3.5, right: 3.5, top: 3.5, bottom: -3.5, near: 0.5, far: 14 }); sun.shadow.camera.updateProjectionMatrix();
+// ให้ทุกชิ้นในฉากทอดเงาและรับเงา (ยกเว้นป้าย จุด เส้น และของโปร่งใส)
+function shadowize() {
+  if (!renderer.shadowMap.enabled) return;
+  world.traverse((o) => { if (!o.isMesh || o.userData.ns) return; const m = [].concat(o.material)[0]; const see = !(m && m.transparent && m.opacity < 0.6) && !(m && m.wireframe);
+    const flat = o.geometry && o.geometry.type && /Plane|Circle|Ring/.test(o.geometry.type);
+    o.castShadow = see && !flat; o.receiveShadow = true; });
+}
 export const world = new THREE.Group(); scene.add(world);
 let arScale = 1;
 const controls = new OrbitControls(camera, canvas);
@@ -160,20 +175,38 @@ export function label(text, { size = 0.16, color = '#fff', bg = 'rgba(10,16,48,.
   g.fillStyle = color; g.textBaseline = 'middle'; g.textAlign = 'center';
   lines.forEach((l, i) => g.fillText(l, c.width / 2, pad * 0.7 + fs * 1.25 * (i + 0.5)));
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
   sp.scale.set(size * c.width / c.height, size, 1); sp.renderOrder = 5; sp.userData.text = text;
   return sp;
 }
 // โต๊ะทดลองพื้นฐาน
 export function table(w = 2.4, d = 1.4) {
   const g = new THREE.Group();
-  const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), new THREE.MeshStandardMaterial({ color: 0xd9c4a0, roughness: 0.8 }));
+  const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex('wood', w, d), roughness: 0.55 }));
   top.position.y = -0.04; g.add(top);
-  const legM = new THREE.MeshStandardMaterial({ color: 0x3a4466 });
+  const legM = new THREE.MeshStandardMaterial({ color: 0x9aa3b2, metalness: 0.85, roughness: 0.3 });
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.7, 0.07), legM); l.position.set(sx * (w / 2 - 0.1), -0.43, sz * (d / 2 - 0.1)); g.add(l); }
   return g;
 }
-export const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.05, ...o });
+export const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.42, metalness: 0.06, envMapIntensity: 0.9, ...o });
+// ลายพื้นผิวเหมือนของจริง (วาดด้วยโค้ด ไม่ต้องโหลดรูป): ไม้ ยางมะตอย พื้นกระเบื้อง หญ้า คอนกรีต โลหะขัด
+const TEX = {};
+export function tex(kind, rx = 1, ry = 1) {
+  let base = TEX[kind];
+  if (!base) {
+    const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d');
+    const noise = (n, a, col) => { for (let i = 0; i < n; i++) { g.fillStyle = col(); g.globalAlpha = a * Math.random(); g.fillRect(Math.random() * N, Math.random() * N, 1 + Math.random() * 2, 1 + Math.random() * 2); } g.globalAlpha = 1; };
+    if (kind === 'wood') { g.fillStyle = '#b8864f'; g.fillRect(0, 0, N, N); for (let y = 0; y < N; y += 2) { g.strokeStyle = `rgba(${90 + Math.random() * 40},${55 + Math.random() * 25},25,${0.15 + Math.random() * 0.25})`; g.lineWidth = 1 + Math.random() * 1.5; g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= N; x += 16) g.lineTo(x, y + Math.sin(x / 40 + y / 13) * 2.5); g.stroke(); } noise(1500, 0.15, () => '#5a3412'); }
+    else if (kind === 'asphalt') { g.fillStyle = '#3b3e45'; g.fillRect(0, 0, N, N); noise(9000, 0.5, () => (Math.random() < 0.5 ? '#25272c' : '#5b5f68')); }
+    else if (kind === 'tile') { g.fillStyle = '#c9ccd3'; g.fillRect(0, 0, N, N); noise(4000, 0.12, () => '#8a8f99'); g.strokeStyle = '#9097a3'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, N - 3, N - 3); }
+    else if (kind === 'grass') { g.fillStyle = '#4c8a3a'; g.fillRect(0, 0, N, N); for (let i = 0; i < 7000; i++) { g.strokeStyle = `hsl(${85 + Math.random() * 30},${40 + Math.random() * 25}%,${22 + Math.random() * 25}%)`; g.globalAlpha = 0.6; const x = Math.random() * N, y = Math.random() * N; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.random() * 2 - 1, y - 2 - Math.random() * 4); g.stroke(); } g.globalAlpha = 1; }
+    else if (kind === 'concrete') { g.fillStyle = '#9a9ea6'; g.fillRect(0, 0, N, N); noise(8000, 0.25, () => (Math.random() < 0.5 ? '#7d818a' : '#b5b9c1')); }
+    else if (kind === 'metal') { g.fillStyle = '#b9bec7'; g.fillRect(0, 0, N, N); for (let y = 0; y < N; y++) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.12})`; g.fillRect(0, y, N, 1); } }
+    else { g.fillStyle = '#888'; g.fillRect(0, 0, N, N); }
+    base = TEX[kind] = new THREE.CanvasTexture(cv); base.colorSpace = THREE.SRGBColorSpace; base.wrapS = base.wrapT = THREE.RepeatWrapping; base.anisotropy = 4;
+  }
+  const t = base.clone(); t.needsUpdate = true; t.repeat.set(rx, ry); return t;
+}
 
 // แตะเลือกวัตถุในฉาก
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
@@ -260,12 +293,13 @@ $('sndBtn').textContent = S.sound ? '🔊' : '🔇';
 
 // ---------- วงรอบวาดภาพ
 let cur = null; const clock = new THREE.Clock();
-let acc = 0, frames = 0, pr = renderer.getPixelRatio();
+let acc = 0, frames = 0, pr = renderer.getPixelRatio(), shN = 0;
 renderer.setAnimationLoop(() => {
   const raw = clock.getDelta(); const dt = Math.min(raw, 0.05);
   if (document.hidden) return;
-  if (raw < 0.5) { acc += raw; frames++; if (acc > 2) { const fps = frames / acc; acc = 0; frames = 0; if (fps < 40 && pr > 1) { pr = Math.max(1, pr - 0.25); renderer.setPixelRatio(pr); resize(); } } }
+  if (raw < 0.5) { acc += raw; frames++; if (acc > 2) { const fps = frames / acc; acc = 0; frames = 0; if (fps < 40 && pr > 1) { pr = Math.max(1, pr - 0.25); renderer.setPixelRatio(pr); resize(); } else if (fps < 30 && renderer.shadowMap.enabled) { renderer.shadowMap.enabled = false; world.traverse((o) => { if (o.isMesh) o.material.needsUpdate = true; }); } } }
   if (cur && cur.update) { try { cur.update(dt, clock.elapsedTime); } catch (e) { console.error(e); } }
+  if (++shN % 20 === 0) shadowize();
   if (AR.on) AR.update(); else controls.update();
   renderer.render(scene, camera);
 });
@@ -275,10 +309,61 @@ const sheet = $('sheet');
 const setTitle = (t) => { $('title').textContent = t; document.title = t + ' · Physics Quest AR'; };
 function setStage(build) {
   if (cur && cur.dispose) try { cur.dispose(); } catch (e) {}
-  onTap([], null); clearWorld(); cur = build ? build() || {} : {};
+  onTap([], null); clearWorld(); cur = build ? build() || {} : {}; shadowize();
 }
 const lessonKey = (id) => (S.les[id] = S.les[id] || { stars: {}, done: false, best: 0 });
 const starsOf = (id) => { const r = S.les[id]; return r ? Object.values(r.stars).reduce((a, b) => a + b, 0) : 0; };
+
+// ---------- โหมดแยกใช้งาน: ?l=หน่วย-แผน (เปิดได้เฉพาะแผนนั้น) · ?u=หน่วย (เฉพาะหน่วยนั้น)
+const QS = new URLSearchParams(location.search);
+export const LOCK = { l: /^\d-\d$/.test(QS.get('l') || '') ? QS.get('l') : null, u: /^\d$/.test(QS.get('u') || '') ? +QS.get('u') : null };
+if (LOCK.l) LOCK.u = null;
+function home() { if (LOCK.l) return planHome(LOCK.l); if (LOCK.u && UNITS.find((x) => x.n === LOCK.u)) return unitHub(UNITS.find((x) => x.n === LOCK.u)); return hub(); }
+const nameCard = () => h('div', { class: 'card row' },
+  h('div', { style: 'flex:1' }, h('div', { style: 'font-weight:800' }, S.name ? `👋 ${S.name}${S.no ? ' · เลขที่ ' + S.no : ''}${S.room ? ' · ' + S.room : ''}` : '👋 ยังไม่ได้ใส่ชื่อ'), h('div', { class: 'mut' }, `${S.xp} XP`)),
+  h('button', { class: 'btn', onclick: () => askName(() => home()) }, S.name ? 'แก้ชื่อ' : 'ใส่ชื่อ'));
+// ฉากต้อนรับ: วัตถุหลักของหน่วยหมุนอยู่บนแท่น
+function podium(u, text) {
+  setStage(() => {
+    frame([0, 0.55, 0], 2.6, 0.7);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.0, 0.12, 48), mat(0xffffff, { map: tex('metal', 2, 1), metalness: 0.7, roughness: 0.35 })); base.position.y = 0.06; world.add(base);
+    const glow = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.018, 8, 64), mat(u.color, { emissive: new THREE.Color(u.color), emissiveIntensity: 1.4 })); glow.rotation.x = Math.PI / 2; glow.position.y = 0.125; world.add(glow);
+    const col = new THREE.Color(u.color);
+    const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 4), mat(col, { metalness: 0.35, roughness: 0.15 })); orb.position.y = 0.75; world.add(orb);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.02, 10, 64), mat(0xffd36b, { metalness: 1, roughness: 0.2 })); ring.position.y = 0.75; ring.rotation.x = 1.2; world.add(ring);
+    const e1 = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), mat(0xffffff, { emissive: 0x9fd8ff, emissiveIntensity: 1.2 })); world.add(e1);
+    const t = label(text, { size: 0.17 }); t.position.y = 1.42; world.add(t);
+    return { update(dt, tt) { orb.rotation.y += dt * 0.5; ring.rotation.z += dt * 0.8; e1.position.set(Math.cos(tt * 2) * 0.55, 0.75 + Math.sin(tt * 2) * 0.55 * Math.cos(1.2), Math.sin(tt * 2) * 0.55 * Math.sin(1.2) * -1); glow.material.emissiveIntensity = 1.1 + Math.sin(tt * 3) * 0.4; } };
+  });
+}
+// หน้าแรกของแผน (สแกนคิวอาร์ของแผน)
+async function planHome(id) {
+  Voice.stop(); const [u, l] = id.split('-').map(Number); const unit = UNITS.find((x) => x.n === u);
+  if (!unit) { LOCK.l = null; return hub(); }
+  $('backBtn').hidden = true; sheet.className = 'hub'; setTitle(`${unit.icon} แผนที่ ${l} · ${unit.lessons[l - 1]}`);
+  podium(unit, `${unit.icon} ${u}.${l}`);
+  let L = null; try { L = (await import(`./u${u}.js`)).LESSONS[l - 1]; } catch (e) { console.error(e); }
+  const rec = S.les[id];
+  sheet.replaceChildren(
+    h('div', { class: 'mut' }, `หน่วยที่ ${u} ${unit.name} · แผนการจัดการเรียนรู้ที่ ${l}`),
+    h('h1', {}, `${unit.icon} ${unit.lessons[l - 1]}`),
+    nameCard(),
+    L ? h('div', {}, h('h3', {}, `ด่านในแผนนี้ (${L.stages.length} ด่าน)`), ...L.stages.map((st, k) => h('button', { class: 'lesson', onclick: () => openLesson(id, k) },
+      h('div', { class: 'no' }, st.boss ? '👑' : k + 1), h('div', { style: 'flex:1' }, h('div', { style: 'font-weight:700' }, st.name), h('div', { class: 'mut', style: 'font-size:13px' }, st.e5 || '')),
+      h('span', { class: 'stars' }, rec && rec.stars[k] ? '⭐'.repeat(rec.stars[k]) : '▶')))) : h('p', { class: 'feedback bad' }, 'โหลดแผนไม่สำเร็จ ลองต่อเน็ตแล้วเปิดใหม่'),
+    h('button', { class: 'btn pri big', style: 'margin-top:12px', onclick: () => { Sound.tap(); if (!S.name) askName(() => openLesson(id, 0)); else openLesson(id, 0); } }, rec && rec.done ? '↻ เล่นใหม่' : '🚀 เริ่มเลย'),
+    h('p', { class: 'mut', style: 'text-align:center;margin-top:12px' }, '💡 กดปุ่ม 📷 AR ด้านบนเพื่อวางฉากบนโต๊ะจริงผ่านกล้อง'));
+  sheet.scrollTop = 0;
+}
+// หน้าแรกของหน่วย (สแกนคิวอาร์ของหน่วย)
+function unitHub(u) {
+  Voice.stop(); $('backBtn').hidden = true; sheet.className = 'hub'; setTitle(`${u.icon} หน่วยที่ ${u.n} ${u.name}`);
+  podium(u, `${u.icon} หน่วยที่ ${u.n}`);
+  sheet.replaceChildren(h('h1', {}, `${u.icon} หน่วยที่ ${u.n}`), h('p', { class: 'mut' }, `${u.name} · ${u.lessons.length} แผน`), nameCard(),
+    ...u.lessons.map((name, i) => { const id = `${u.n}-${i + 1}`, r = S.les[id];
+      return h('button', { class: 'lesson', onclick: () => openLesson(id) }, h('div', { class: 'no' }, i + 1), h('div', { style: 'flex:1;font-weight:700' }, `แผนที่ ${i + 1} ${name}`), h('span', { class: 'stars' }, r && r.done ? `⭐ ${starsOf(id)}` : '▶')); }));
+  sheet.scrollTop = 0;
+}
 
 // ---------- หน้าแผนที่ (หน้าแรก)
 function hub() {
@@ -345,7 +430,7 @@ function askName(then) {
   const n = h('input', { class: 'in', placeholder: 'ชื่อเล่นหรือชื่อจริง', value: S.name, maxlength: 30, autocomplete: 'off' });
   const no = h('input', { class: 'in', placeholder: 'เลขที่', value: S.no, inputmode: 'numeric', maxlength: 3 });
   const rm = h('input', { class: 'in', placeholder: 'ห้อง เช่น ม.4/1', value: S.room, maxlength: 12 });
-  const go = () => { S.name = n.value.trim(); S.no = no.value.trim(); S.room = rm.value.trim(); save(); hide(); if (then) then(); else hub(); };
+  const go = () => { S.name = n.value.trim(); S.no = no.value.trim(); S.room = rm.value.trim(); save(); hide(); if (then) then(); else home(); };
   const hide = modal(h('div', {}, h('h2', {}, '🧑‍🚀 ลงทะเบียนนักสำรวจ'), h('p', { class: 'mut' }, 'ใช้ทำรหัสผลคะแนนส่งครู (เก็บไว้ในเครื่องนี้เท่านั้น)'),
     h('div', { style: 'display:grid;gap:8px' }, n, h('div', { class: 'grid2' }, no, rm)),
     h('div', { class: 'grid2', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => { hide(); if (then) then(); } }, 'ข้ามไปก่อน'), h('button', { class: 'btn pri', onclick: go }, 'เริ่มเลย!'))), { close: false });
@@ -443,10 +528,10 @@ export { starsFromMiss };
 // ---------- ตัวเล่นบทเรียน
 async function openLesson(id, stageIdx = 0) {
   const [u, l] = id.split('-').map(Number);
-  const unit = UNITS.find((x) => x.n === u); if (!unit || !unit.ready) return hub();
-  let mod; try { mod = await import(`./u${u}.js`); } catch (e) { console.error(e); toast('โหลดบทเรียนไม่สำเร็จ ลองเชื่อมต่อเน็ตแล้วเปิดใหม่', 3000); return hub(); }
-  const L = mod.LESSONS[l - 1]; if (!L) return hub();
-  history.replaceState(null, '', `?l=${id}`);
+  const unit = UNITS.find((x) => x.n === u); if (!unit || !unit.ready || (LOCK.l && id !== LOCK.l) || (LOCK.u && u !== LOCK.u)) return home();
+  let mod; try { mod = await import(`./u${u}.js`); } catch (e) { console.error(e); toast('โหลดบทเรียนไม่สำเร็จ ลองเชื่อมต่อเน็ตแล้วเปิดใหม่', 3000); return home(); }
+  const L = mod.LESSONS[l - 1]; if (!L) return home();
+  if (!LOCK.l && !LOCK.u) history.replaceState(null, '', `?l=${id}`);
   $('backBtn').hidden = false; sheet.className = '';
   const rec = lessonKey(id);
   const runStage = (k) => {
@@ -472,11 +557,11 @@ async function openLesson(id, stageIdx = 0) {
         last ? h('div', {}, h('p', {}, `จบบทเรียนนี้แล้ว ได้ดาวรวม ${sum}/${max}`), codeBox(id, sum, max)) : null,
         h('div', { class: 'grid2', style: 'margin-top:10px' },
           h('button', { class: 'btn', onclick: () => runStage(k) }, '↻ เล่นอีกครั้ง'),
-          last ? h('button', { class: 'btn pri', onclick: () => { const nx = `${u}-${l + 1}`; l < unit.lessons.length ? openLesson(nx) : hub(); } }, l < unit.lessons.length ? 'บทต่อไป →' : 'กลับแผนที่') :
+          last ? h('button', { class: 'btn pri', onclick: () => { const nx = `${u}-${l + 1}`; (!LOCK.l && l < unit.lessons.length) ? openLesson(nx) : home(); } }, (!LOCK.l && l < unit.lessons.length) ? 'บทต่อไป →' : (LOCK.l ? 'กลับหน้าแผน' : 'กลับหน้าหน่วย')) :
             h('button', { class: 'btn pri', onclick: () => runStage(k + 1) }, 'ด่านต่อไป →')));
       body.replaceChildren(res); res.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
-    setStage(() => st.build({ THREE, world, body, finish, frame, label, table, mat, onTap, Sound, Voice, toast, h, shuffle, runQuiz, runMatch, runSort, runOrder, starsFromMiss, addXP, camera, controls, modal, confetti }));
+    setStage(() => st.build({ THREE, world, body, finish, frame, label, table, mat, tex, onTap, Sound, Voice, toast, h, shuffle, runQuiz, runMatch, runSort, runOrder, starsFromMiss, addXP, camera, controls, modal, confetti }));
   };
   runStage(stageIdx);
 }
@@ -490,11 +575,11 @@ function codeBox(id, s, m) {
     S.name ? null : h('p', { class: 'mut' }, 'ยังไม่ได้ใส่ชื่อ ครูจะไม่รู้ว่าเป็นของใคร ', h('button', { class: 'btn', onclick: () => askName(() => openLesson(id, 0)) }, 'ใส่ชื่อ')));
 }
 
-$('backBtn').onclick = () => { Sound.tap(); if (AR.on) { AR.stop(); $('arBtn').classList.remove('on'); } hub(); };
+$('backBtn').onclick = () => { Sound.tap(); if (AR.on) { AR.stop(); $('arBtn').classList.remove('on'); } home(); };
 document.addEventListener('pointerdown', () => Sound.unlock(), { once: true });
 renderXP();
 // เปิดตรงจากคิวอาร์: ?l=1-2
-const want = new URLSearchParams(location.search).get('l');
-if (want && /^\d-\d$/.test(want)) { openLesson(want); if (!S.name) setTimeout(() => askName(() => {}), 500); }
-else { hub(); if (!S.name) setTimeout(() => askName(), 600); }
-window.__pq = { S, openLesson, hub };
+home(); if (!S.name) setTimeout(() => askName(() => {}), 600);
+window.__pq = { S, openLesson, hub, home, LOCK };
+// ใช้ได้แม้ไม่มีเน็ต: เก็บไฟล์ไว้ในเครื่องหลังเปิดครั้งแรก
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
